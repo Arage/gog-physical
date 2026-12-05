@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogphysical.assets import asset
+from gogphysical.ui import theme
 from gogphysical.i18n import tr
 from gogphysical.gog.auth import GogSession, extract_code, is_success_url, login_url
 from gogphysical.ui.widgets import Card, center, label
@@ -66,7 +67,7 @@ class LoginPage(QWidget):
         card.setFixedWidth(520)
         logo = QLabel()
         logo.setAlignment(Qt.AlignCenter)
-        logo.setPixmap(QIcon(asset("logo_transparent.png")).pixmap(QSize(220, 176)))
+        logo.setPixmap(QIcon(asset("logo_transparent.png" if theme.is_dark() else "logo_transparent_light.png")).pixmap(QSize(220, 176)))
         card.body.addWidget(logo)
         card.body.addSpacing(4)
         card.body.addWidget(label(tr("login.title"), "H1"))

@@ -26,7 +26,7 @@ from gogphysical.ui.workers import Task, run_task
 COVER_SIZE = QSize(364, 205)
 
 ICONS = {"todo": "○", "run": "◉", "done": "✓", "fail": "✗"}
-COLORS = {"todo": theme.MUTED, "run": theme.ACCENT, "done": theme.SUCCESS, "fail": theme.DANGER}
+STATE_COLORS = {"todo": "MUTED", "run": "ACCENT", "done": "SUCCESS", "fail": "DANGER"}
 
 
 class GamePage(QWidget):
@@ -436,7 +436,7 @@ class GamePage(QWidget):
     def _set_step(self, step: str, state: str) -> None:
         lab = self.step_labels[step]
         lab.setText(f"{ICONS[state]} {tr('step.' + step)}")
-        lab.setStyleSheet(f"color: {COLORS[state]}; font-weight: 600;")
+        lab.setStyleSheet(f"color: {getattr(theme, STATE_COLORS[state])}; font-weight: 600;")
 
     # ------------------------------------------------------------------ exécution
     def start(self, download: bool, repack: bool) -> None:

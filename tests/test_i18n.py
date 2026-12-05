@@ -35,7 +35,7 @@ def test_every_key_used_in_code_exists():
         used |= set(re.findall(r'\btr\(\s*"([a-z0-9_.]+)"', text))
         used |= {k + ".one" for k in re.findall(r'\bplural\([^,]+,\s*"([a-z0-9_.]+)"', text)}
         used |= {k + ".other" for k in re.findall(r'\bplural\([^,]+,\s*"([a-z0-9_.]+)"', text)}
-    missing = {k for k in used if k not in fr and not k.endswith(".")}
+    missing = {k for k in used if k not in fr and not k.endswith((".", "_"))}
     assert not missing, missing
 
 

@@ -45,6 +45,7 @@ class PathField(QWidget):
 class SettingsPage(QWidget):
     saved = Signal()
     ui_language_changed = Signal(str)
+    ui_theme_changed = Signal(str)
 
     def __init__(self, settings: Settings, parent=None) -> None:
         super().__init__(parent)
@@ -71,6 +72,11 @@ class SettingsPage(QWidget):
             self.ui_lang.addItem(name, code)
         self.ui_lang.setCurrentIndex(max(0, self.ui_lang.findData(s.ui_language or "auto")))
         f1.addRow(tr("settings.ui_language"), self.ui_lang)
+        self.ui_theme = QComboBox()
+        for key in theme.THEMES:
+            self.ui_theme.addItem(tr("settings.theme_" + key), key)
+        self.ui_theme.setCurrentIndex(max(0, self.ui_theme.findData(s.ui_theme or "dark")))
+        f1.addRow(tr("settings.theme"), self.ui_theme)
         self.work = PathField(s.work_dir, tr("settings.work_dir"), directory=True)
         f1.addRow(tr("settings.work_dir"), self.work)
         self.lang = QComboBox()
@@ -156,8 +162,11 @@ class SettingsPage(QWidget):
         new_lang = self.ui_lang.currentData()
         lang_changed = new_lang != (s.ui_language or "auto")
         s.ui_language = new_lang
+        new_theme = self.ui_theme.currentData()
+        theme_changed = new_theme != (s.ui_theme or "dark")
+        s.ui_theme = new_theme
         s.save()
         self.refresh_status()
         self.saved.emit()
-        if lang_changed:
+        if lang_changed or theme_changed:
             self.ui_language_changed.emit(new_lang)

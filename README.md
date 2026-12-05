@@ -107,6 +107,11 @@ project.json  étapes terminées, format choisi
   du fichier ; l'option peut être décochée à l'installation.
 - Seuls les installateurs Windows sont gérés (Inno Setup).
 
+## Thème
+
+*Paramètres → Thème* : sombre (par défaut), clair, ou automatique (suit le thème de
+Windows). Les palettes sont définies dans `gogphysical/ui/theme.py` (`PALETTES`).
+
 ## Langues
 
 L'interface est disponible en français et en anglais ; la langue se choisit dans

@@ -26,6 +26,23 @@ from gogphysical.ui.titlebar import EdgeResizer, TitleBar
 from gogphysical.ui.widgets import label
 
 
+def apply_theme(app: QApplication, name: str) -> None:
+    """Active le thème (palette Qt + feuille de style)."""
+    theme.apply(name)
+    pal = QPalette()
+    for role, key in (
+        (QPalette.Window, "BG"), (QPalette.Base, "SURFACE_2"), (QPalette.AlternateBase, "SURFACE"),
+        (QPalette.Button, "SURFACE_2"), (QPalette.WindowText, "TEXT"), (QPalette.Text, "TEXT"),
+        (QPalette.ButtonText, "TEXT"), (QPalette.ToolTipBase, "SURFACE_2"), (QPalette.ToolTipText, "TEXT"),
+        (QPalette.PlaceholderText, "MUTED"), (QPalette.Highlight, "ACCENT_SOFT"),
+        # Texte sélectionné lisible (sinon Fusion le met en noir ou blanc selon le système)
+        (QPalette.HighlightedText, "TEXT"), (QPalette.Link, "ACCENT"),
+    ):
+        pal.setColor(role, QColor(getattr(theme, key)))
+    app.setPalette(pal)
+    app.setStyleSheet(theme.QSS)
+
+
 _WINDOWS: list = []  # garde une référence sur la fenêtre principale active
 
 
@@ -103,12 +120,13 @@ class MainWindow(QMainWindow):
         self.show_page(self.library if self.session.logged_in else self.login)
 
     def _change_language(self, code: str) -> None:
-        """Recrée la fenêtre dans la nouvelle langue (sauf si une tâche tourne)."""
+        """Recrée la fenêtre avec la langue et le thème choisis (sauf si une tâche tourne)."""
         task = self.game.task
         if task is not None and task.isRunning():
             QMessageBox.information(self, tr("nav.settings"), tr("settings.language_later"))
             return
         i18n.set_language(code)
+        apply_theme(QApplication.instance(), self.settings.ui_theme)
         new = MainWindow()
         new.setGeometry(self.geometry())
         new.show_page(new.settings_page)
@@ -182,13 +200,9 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(QIcon(asset("icon.ico" if sys.platform == "win32" else "icon.png")))
     app.setStyle("Fusion")
-    # Texte sélectionné en blanc (sinon Fusion le met en noir dans les listes)
-    pal = app.palette()
-    pal.setColor(QPalette.HighlightedText, QColor(theme.TEXT))
-    pal.setColor(QPalette.Highlight, QColor(theme.ACCENT_SOFT))
-    app.setPalette(pal)
-    app.setStyleSheet(theme.QSS)
-    i18n.set_language(Settings.load().ui_language)
+    settings = Settings.load()
+    apply_theme(app, settings.ui_theme)
+    i18n.set_language(settings.ui_language)
     win = MainWindow()
     _WINDOWS.append(win)
     win.show()
