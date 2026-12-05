@@ -123,13 +123,17 @@ QPushButton#Link {{ background: transparent; border: none; color: {ACCENT}; padd
 
 QLineEdit, QComboBox, QPlainTextEdit, QSpinBox {{
     background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 8px;
-    padding: 7px 10px; selection-background-color: {ACCENT};
+    padding: 7px 10px; selection-background-color: {ACCENT}; selection-color: #ffffff;
 }}
 QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox QAbstractItemView {{
-    background: {SURFACE_2}; border: 1px solid {BORDER}; selection-background-color: {ACCENT_SOFT};
+    background: {SURFACE_2}; color: {TEXT}; border: 1px solid {BORDER}; outline: none;
+    selection-background-color: {ACCENT}; selection-color: #ffffff;
 }}
+QComboBox QAbstractItemView::item {{ min-height: 26px; padding: 2px 8px; color: {TEXT}; }}
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {{ background: {ACCENT}; color: #ffffff; }}
 QPlainTextEdit#Log {{
     font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 9pt;
     background: {LOG_BG};
