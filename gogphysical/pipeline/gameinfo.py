@@ -127,6 +127,22 @@ def _read_info_files(dirs: list[Path], base_id: Optional[int]) -> tuple[Optional
     return best, str(best.get("gameId", "")) or None
 
 
+def read_info(extracted: Path) -> Optional[dict]:
+    """goggame-*.info principal d'une extraction (racine ou app/) : sert à savoir
+    si l'installateur est le jeu de base ou un DLC (rootGameId)."""
+    infos = []
+    for d in (extracted, extracted / "app"):
+        for f in d.glob("goggame-*.info") if d.is_dir() else []:
+            try:
+                infos.append(json.loads(f.read_text(encoding="utf-8-sig")))
+            except (OSError, ValueError):
+                pass
+    if not infos:
+        return None
+    roots = [i for i in infos if not i.get("rootGameId") or str(i.get("rootGameId")) == str(i.get("gameId"))]
+    return roots[0] if roots else infos[0]
+
+
 def _tasks_from_info(info: dict) -> list[PlayTask]:
     tasks = []
     for t in info.get("playTasks") or []:

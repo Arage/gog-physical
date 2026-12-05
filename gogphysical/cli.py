@@ -46,10 +46,10 @@ def cmd_build(args, settings) -> None:
     lang = LANG_TABLE.get(args.lang, args.lang)
     if lang not in details.base.by_language:
         sys.exit(f"Langue « {lang} » indisponible. Choix : {', '.join(details.languages)}")
-    files = list(details.base.by_language[lang])
+    files = [f for f in details.base.by_language[lang] if args.patches or not f.is_patch]
     if args.dlc:
         for d in details.dlcs:
-            files += d.by_language.get(lang) or d.by_language.get("English") or []
+            files += [f for f in (d.by_language.get(lang) or d.by_language.get("English") or []) if not f.is_patch]
     proj = GameProject.open(settings, details.title, details.id)
     proj.download(api, files, rep)
     _report(proj.repack(rep, args.media, args.compression))
@@ -58,7 +58,9 @@ def cmd_build(args, settings) -> None:
 def cmd_repack(args, settings) -> None:
     from gogphysical.pipeline.project import GameProject
     rep = ConsoleReporter()
+    from gogphysical.pipeline.extract import patches_in
     proj = GameProject.from_local(settings, Path(args.installers), args.title)
+    proj.select(patches=[p.name for p in patches_in(Path(args.installers))] if args.patches else [])
     _report(proj.repack(rep, args.media, args.compression))
 
 
@@ -83,10 +85,12 @@ def main(argv=None) -> int:
     b.add_argument("game_id", type=int)
     b.add_argument("--lang", default=settings.language, help="code langue (fr, en, de...)")
     b.add_argument("--dlc", action="store_true", default=settings.include_dlc)
+    b.add_argument("--patches", action="store_true", help="télécharger et graver aussi les patchs")
     media_opts(b)
     r = sub.add_parser("repack", help="créer les ISO à partir d'installateurs déjà téléchargés")
     r.add_argument("installers", help="dossier contenant setup_*.exe et les .bin")
     r.add_argument("--title")
+    r.add_argument("--patches", action="store_true", help="graver aussi les patch_*.exe du dossier")
     media_opts(r)
     args = p.parse_args(argv)
     {"login": cmd_login, "library": cmd_library, "build": cmd_build, "repack": cmd_repack}[args.cmd](args, settings)

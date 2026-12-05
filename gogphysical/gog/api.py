@@ -72,6 +72,12 @@ class DownloadFile:
         return GOG_HOME + self.manual_url
 
     @property
+    def is_patch(self) -> bool:
+        """Patch de mise à jour (id du type « en1patch0 »), inutile pour une installation neuve."""
+        fid = self.key[1].lower()
+        return "patch" in fid or self.filename.lower().startswith("patch_")
+
+    @property
     def key(self) -> tuple[str, str]:
         """(slug, id du fichier) tel qu'il apparaît dans manualUrl."""
         parts = urlparse(self.manual_url).path.rstrip("/").split("/")

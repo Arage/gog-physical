@@ -81,6 +81,7 @@ class GamePage(QWidget):
         self.files = QListWidget()
         self.files.setObjectName("Checklist")
         self.files.setMinimumHeight(110)
+        self.files.itemChanged.connect(lambda _: self._update_estimate())
         opts.body.addWidget(self.files, 1)
         self.dlc_title = label("DLC", "Muted")
         opts.body.addWidget(self.dlc_title)
@@ -98,11 +99,16 @@ class GamePage(QWidget):
             self.media.addItem(m.label, m.key)
         self.media.setCurrentIndex(max(0, self.media.findData(settings.media)))
         self.media.currentIndexChanged.connect(self._update_estimate)
+        for combo in (self.media,):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(14)
         form2.addRow("Format", self.media)
         self.compression = QComboBox()
         for k, v in COMPRESSIONS.items():
             self.compression.addItem(v, k)
         self.compression.setCurrentIndex(max(0, self.compression.findData(settings.compression)))
+        self.compression.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.compression.setMinimumContentsLength(14)
         form2.addRow("Compression", self.compression)
         opts.body.addLayout(form2)
         self.estimate = label("", "Muted", wrap=True)
@@ -194,11 +200,18 @@ class GamePage(QWidget):
         self.dlcs.hide()
         self.btn_dl.hide()
         self.btn_all.setText("Créer les ISO")
+        self.files.blockSignals(True)
+        chosen = {n.lower() for n in self.project.state.setups}
         for exe in extractor.installers_in(self.local_dir):
             bins = sorted(self.local_dir.glob(exe.stem + "*.bin"))
             size = exe.stat().st_size + sum(b.stat().st_size for b in bins)
-            self.files.addItem(f"{exe.name}  +{len(bins)} .bin   ({human_size(size)})")
-        self._local_size = sum(p.stat().st_size for p in self.local_dir.iterdir() if p.is_file())
+            self._add_file_item(f"{exe.name}  +{len(bins)} .bin   ({human_size(size)})", exe,
+                                checked=not chosen or exe.name.lower() in chosen, locked=False, size=size)
+        wanted = {n.lower() for n in self.project.state.patches}
+        for patch in extractor.patches_in(self.local_dir):
+            self._add_file_item(f"Patch : {patch.name}   ({human_size(patch.stat().st_size)})", patch,
+                                checked=patch.name.lower() in wanted, locked=False, size=patch.stat().st_size, patch=True)
+        self.files.blockSignals(False)
         self._update_estimate()
         self._sync_steps()
 
@@ -263,18 +276,44 @@ class GamePage(QWidget):
     def _language(self) -> Optional[str]:
         return self.lang.currentData()
 
+    def _add_file_item(self, text: str, data, checked: bool, locked: bool, size: int, patch: bool = False) -> None:
+        it = QListWidgetItem(text)
+        if locked:
+            # Pièce obligatoire de l'installateur : toujours incluse.
+            it.setFlags(it.flags() & ~Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked)
+            it.setToolTip("Fichier indispensable à l'installateur")
+        else:
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+            if patch:
+                it.setToolTip("Patch de mise à jour d'une ancienne version : inutile pour une installation neuve,\n"
+                              "gravé dans un dossier « Patchs » s'il est coché.")
+        it.setData(Qt.UserRole, data)
+        it.setData(Qt.UserRole + 1, size)
+        it.setData(Qt.UserRole + 2, patch)
+        self.files.addItem(it)
+
+    def _checked_items(self, patch: Optional[bool] = None) -> list[QListWidgetItem]:
+        out = []
+        for i in range(self.files.count()):
+            it = self.files.item(i)
+            if it.checkState() == Qt.Checked and (patch is None or bool(it.data(Qt.UserRole + 2)) == patch):
+                out.append(it)
+        return out
+
     def selected_files(self) -> list[DownloadFile]:
         if not self.details:
             return []
         lang = self._language()
-        files = list(self.details.base.by_language.get(lang, []))
+        files = [it.data(Qt.UserRole) for it in self._checked_items()]
         for i in range(self.dlcs.count()):
             it = self.dlcs.item(i)
             if it.checkState() != Qt.Checked:
                 continue
             d = it.data(Qt.UserRole)
             pick = d.by_language.get(lang) or d.by_language.get("English") or next(iter(d.by_language.values()), [])
-            files += pick
+            files += [f for f in pick if not f.is_patch]  # les patchs de DLC ne sont pas proposés
         return files
 
     def _refresh_files(self) -> None:
@@ -282,8 +321,14 @@ class GamePage(QWidget):
         if not self.details:
             return
         base = self.details.base.by_language.get(self._language(), [])
+        self.files.blockSignals(True)
         for f in base:
-            self.files.addItem(f"{f.description}   ({f.size_text})")
+            if f.is_patch:
+                self._add_file_item(f"{f.description}   ({f.size_text})", f, checked=False, locked=False, size=f.size, patch=True)
+            else:
+                self._add_file_item(f"{f.description}   ({f.size_text})", f, checked=True, locked=True, size=f.size)
+        self.files.blockSignals(False)
+        base = [f for f in base if not f.is_patch]
         if base:
             self.version.setText("v" + base[0].version if base[0].version else "")
             self.version.setVisible(bool(base[0].version))
@@ -291,18 +336,24 @@ class GamePage(QWidget):
 
     def _update_estimate(self) -> None:
         media = MEDIA[self.media.currentData()]
+        dlc_total = 0
         if self.local_dir:
-            total = getattr(self, "_local_size", 0)
+            total = sum(int(it.data(Qt.UserRole + 1) or 0) for it in self._checked_items(patch=False))
         else:
-            total = sum(f.size for f in self.selected_files())
-        if total:
-            n = estimate_disks(total, media)
-            self.estimate.setText(
-                f"Taille des installateurs : {human_size(total)} — environ {n} disque{'s' if n > 1 else ''} "
-                f"{media.label} (le nombre exact dépend de la compression)."
-            )
-        else:
+            files = self.selected_files()
+            total = sum(f.size for f in files if not f.is_dlc and not f.is_patch)
+            dlc_total = sum(f.size for f in files if f.is_dlc)
+        if not total:
             self.estimate.setText("")
+            return
+        n = estimate_disks(total, media)
+        text = f"Jeu : {human_size(total)}, environ {n} disque{'s' if n > 1 else ''} {media.label}."
+        if dlc_total:
+            k = estimate_disks(dlc_total, media)
+            text += f"\nDLC : {human_size(dlc_total)}, environ {k} disque{'s' if k > 1 else ''} séparé{'s' if k > 1 else ''}."
+        elif self.local_dir:
+            text += "\nLes DLC éventuels sont détectés à l'extraction et gravés sur des disques séparés."
+        self.estimate.setText(text + "\nLe nombre exact dépend de la compression.")
 
     # ------------------------------------------------------------------ étapes
     def _reset_steps(self) -> None:
@@ -342,6 +393,8 @@ class GamePage(QWidget):
             return
         if not download and not self.project.is_done("download"):
             QMessageBox.information(self, "ISO", "Téléchargez d'abord le jeu.")
+            return
+        if not download and not self._apply_selection():
             return
         proj = self.project
         api = self.api
@@ -393,6 +446,34 @@ class GamePage(QWidget):
         self.task.cancelled.connect(self._on_cancelled)
         self._set_busy(True, "En cours…")
         self.task.start()
+
+    def _apply_selection(self) -> bool:
+        """Reporte les cases cochées (installateurs, DLC, patchs) sur le projet avant de recréer les ISO."""
+        proj = self.project
+        if self.local_dir:
+            setups = [it.data(Qt.UserRole).name for it in self._checked_items(patch=False)]
+            if not setups:
+                QMessageBox.information(self, "ISO", "Cochez au moins un installateur.")
+                return False
+            proj.select(setups, [it.data(Qt.UserRole).name for it in self._checked_items(patch=True)])
+            return True
+        from gogphysical.gog.downloader import load_manifest
+        known = {f.manual_url: f.filename for f in load_manifest(proj.manifest) if f.filename}
+        wanted = self.selected_files()
+        missing = [f.description for f in wanted if not known.get(f.manual_url) or not (proj.downloads / known[f.manual_url]).exists()]
+        if missing:
+            QMessageBox.information(
+                self, "Fichiers manquants",
+                "Ces fichiers cochés ne sont pas encore téléchargés :\n\n- " + "\n- ".join(missing[:10])
+                + "\n\nUtilisez « Télécharger et créer les ISO ».",
+            )
+            return False
+        names = [known[f.manual_url] for f in wanted]
+        proj.select(
+            [n for n in names if n.lower().startswith("setup_") and n.lower().endswith(".exe")],
+            [known[f.manual_url] for f in wanted if f.is_patch],
+        )
+        return True
 
     def cancel(self) -> None:
         if self.task and self.task.isRunning():

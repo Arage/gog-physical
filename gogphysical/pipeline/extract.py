@@ -60,3 +60,8 @@ def extract(installers: list[Path], out_dir: Path, settings: Settings, rep: Repo
     if not any(out_dir.iterdir()):
         raise ExtractError("innoextract n'a produit aucun fichier.")
     return out_dir
+
+
+def patches_in(folder: Path) -> list[Path]:
+    """Les patch_*.exe d'un dossier (mises à jour GOG, optionnelles)."""
+    return sorted((p for p in folder.glob("*.exe") if p.name.lower().startswith("patch_")), key=lambda p: p.name.lower())

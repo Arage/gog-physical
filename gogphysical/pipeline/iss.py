@@ -48,6 +48,26 @@ CUSTOM_MESSAGES = {
         "brazilianportuguese": "Instalar componentes necessários (DirectX, Visual C++...)",
         "russian": "Установить необходимые компоненты (DirectX, Visual C++...)",
     },
+    "DlcTypeFull": {
+        "english": "All DLC", "french": "Tous les DLC", "german": "Alle DLCs", "spanish": "Todos los DLC",
+        "italian": "Tutti i DLC", "polish": "Wszystkie DLC", "brazilianportuguese": "Todos os DLC",
+        "russian": "Все DLC",
+    },
+    "DlcTypeCustom": {
+        "english": "Custom selection", "french": "Sélection personnalisée", "german": "Benutzerdefiniert",
+        "spanish": "Selección personalizada", "italian": "Selezione personalizzata", "polish": "Wybór własny",
+        "brazilianportuguese": "Seleção personalizada", "russian": "Выборочно",
+    },
+    "DlcNoBase": {
+        "english": "The base game does not seem to be installed. Choose the folder where it is installed.",
+        "french": "Le jeu de base ne semble pas installé. Choisissez le dossier où il est installé.",
+        "german": "Das Hauptspiel scheint nicht installiert zu sein. Wählen Sie seinen Installationsordner.",
+        "spanish": "El juego base no parece estar instalado. Elija la carpeta donde está instalado.",
+        "italian": "Il gioco base non sembra installato. Scegli la cartella in cui è installato.",
+        "polish": "Gra podstawowa nie jest zainstalowana. Wybierz folder, w którym jest zainstalowana.",
+        "brazilianportuguese": "O jogo base não parece estar instalado. Escolha a pasta onde ele está instalado.",
+        "russian": "Основная игра, похоже, не установлена. Укажите папку, в которой она установлена.",
+    },
     "RedistStatus": {
         "english": "Installing %1...",
         "french": "Installation de %1...",
@@ -99,9 +119,14 @@ def safe_dirname(title: str) -> str:
     return name or "Game"
 
 
-def app_id(opts: IssOptions) -> str:
-    seed = f"gog-physical:{opts.gog_id or opts.title}"
-    return "{{" + str(uuid.uuid5(APPID_NAMESPACE, seed)).upper() + "}"
+def app_guid(opts: IssOptions, suffix: str = "") -> str:
+    seed = f"gog-physical:{opts.gog_id or opts.title}{suffix}"
+    return "{" + str(uuid.uuid5(APPID_NAMESPACE, seed)).upper() + "}"
+
+
+def app_id(opts: IssOptions, suffix: str = "") -> str:
+    """Valeur de la directive AppId (accolade ouvrante doublée)."""
+    return "{" + app_guid(opts, suffix)
 
 
 def build_iss(game: ExtractedGame, opts: IssOptions) -> str:
@@ -164,10 +189,7 @@ def build_iss(game: ExtractedGame, opts: IssOptions) -> str:
     w("")
 
     w("[Files]")
-    for s in game.sources:
-        src = m(game.root / s.rel if s.rel else game.root).rstrip("\\/") + "\\*"
-        flags = "ignoreversion recursesubdirs createallsubdirs" if s.recursive else "ignoreversion"
-        w(f"Source: {q(src)}; DestDir: {q(esc_const_path(s.dest))}; Flags: {flags}")
+    L.extend(_files_lines(game, m))
     w("")
 
     w("[Icons]")
@@ -199,6 +221,121 @@ def build_iss(game: ExtractedGame, opts: IssOptions) -> str:
         )
     w("")
     return "\r\n".join(L) + "\r\n"
+
+
+def _files_lines(game: ExtractedGame, m: Callable[[Path], str], components: str = "") -> list[str]:
+    out = []
+    comp = f"; Components: {components}" if components else ""
+    for s in game.sources:
+        src = m(game.root / s.rel if s.rel else game.root).rstrip("\\/") + "\\*"
+        flags = "ignoreversion recursesubdirs createallsubdirs" if s.recursive else "ignoreversion"
+        out.append(f"Source: {q(src)}; DestDir: {q(esc_const_path(s.dest))}{comp}; Flags: {flags}")
+    return out
+
+
+def pascal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def build_dlc_iss(dlcs: list[tuple[str, ExtractedGame]], opts: IssOptions) -> str:
+    """Installateur séparé pour les DLC, installé dans le dossier du jeu de base.
+
+    Le dossier est retrouvé grâce à la clé de désinstallation créée par
+    l'installateur du jeu de base (même AppId). Chaque DLC est un composant
+    que l'on peut cocher ou décocher pendant l'installation.
+    """
+    m = opts.path_mapper
+    name = f"{opts.title} - DLC"
+    base_key = f"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{app_guid(opts)}_is1"
+    default_dir = f"{opts.install_dir_root}\\{esc_const(safe_dirname(opts.title))}"
+    L: list[str] = []
+    w = L.append
+    w("; Script généré par GOG Physical — DLC (disques séparés du jeu de base)")
+    w(f"; Jeu : {opts.title} (GOG {opts.gog_id or '?'}) — {len(dlcs)} DLC")
+    w("")
+    w("[Setup]")
+    w(f"AppId={app_id(opts, ':dlc')}")
+    w(f"AppName={esc_const(name)}")
+    w(f"AppVersion={esc_const(opts.version or '1.0')}")
+    w(f"AppPublisher={esc_const(opts.publisher)}")
+    w("AppPublisherURL=https://www.gog.com/")
+    w("DefaultDirName={code:GetBaseDir}")
+    w("AppendDefaultDirName=no")
+    w("DirExistsWarning=no")
+    w("UsePreviousAppDir=no")
+    w("DisableProgramGroupPage=yes")
+    w(f"UninstallDisplayName={esc_const(name)}")
+    w("PrivilegesRequired=admin")
+    w("PrivilegesRequiredOverridesAllowed=dialog")
+    w("WizardStyle=modern")
+    w("ShowLanguageDialog=auto")
+    w("UsedUserAreasWarning=no")
+    w("SetupLogging=yes")
+    w(f"OutputDir={m(opts.output_dir)}")
+    w(f"OutputBaseFilename={OUTPUT_BASENAME}")
+    icon = next((g.icon for _, g in dlcs if g.icon), None)
+    if icon:
+        w(f"SetupIconFile={m(icon)}")
+    w(f"Compression={opts.compression}")
+    if opts.compression.startswith("lzma"):
+        w("LZMAUseSeparateProcess=yes")
+        w("LZMANumBlockThreads=4")
+    w("SolidCompression=no")
+    for line in opts.layout.iss_lines():
+        w(line)
+    w("")
+    w("[Languages]")
+    for lang, isl in LANGUAGES:
+        w(f"Name: {q(lang)}; MessagesFile: {q(isl)}")
+    w("")
+    w("[CustomMessages]")
+    for key, per_lang in CUSTOM_MESSAGES.items():
+        for lang, text in per_lang.items():
+            w(f"{lang}.{key}={text}")
+    w("")
+    w("[Types]")
+    w('Name: "full"; Description: "{cm:DlcTypeFull}"')
+    w('Name: "custom"; Description: "{cm:DlcTypeCustom}"; Flags: iscustom')
+    w("")
+    w("[Components]")
+    for i, (title, _g) in enumerate(dlcs, 1):
+        w(f'Name: "dlc{i}"; Description: {q(esc_const(title))}; Types: full')
+    w("")
+    w("[Files]")
+    for i, (_title, g) in enumerate(dlcs, 1):
+        L.extend(_files_lines(g, m, f"dlc{i}"))
+    w("")
+    w("[Code]")
+    w("function BaseDirFrom(RootKey: Integer; var Dir: String): Boolean;")
+    w("begin")
+    w(f"  Result := RegQueryStringValue(RootKey, {pascal(base_key)}, 'InstallLocation', Dir) and (Dir <> '');")
+    w("end;")
+    w("")
+    w("function GetBaseDir(Param: String): String;")
+    w("var")
+    w("  Dir: String;")
+    w("begin")
+    w("  if BaseDirFrom(HKLM, Dir) or BaseDirFrom(HKCU, Dir) then")
+    w("    Result := RemoveBackslashUnlessRoot(Dir)")
+    w("  else")
+    w(f"    Result := ExpandConstant({pascal(default_dir)});")
+    w("end;")
+    w("")
+    w("procedure InitializeWizard;")
+    w("var")
+    w("  Dir: String;")
+    w("begin")
+    w("  if not (BaseDirFrom(HKLM, Dir) or BaseDirFrom(HKCU, Dir)) then")
+    w("    MsgBox(CustomMessage('DlcNoBase'), mbInformation, MB_OK);")
+    w("end;")
+    w("")
+    return "\r\n".join(L) + "\r\n"
+
+
+def write_text(text: str, path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8-sig", newline="")
+    return path
 
 
 def write_iss(game: ExtractedGame, opts: IssOptions, path: Path) -> Path:

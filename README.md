@@ -11,8 +11,8 @@ disques suivants au fur et à mesure : rien à copier ni à assembler à la main
    L'application ne voit jamais votre mot de passe : elle reçoit un jeton OAuth,
    stocké dans `%APPDATA%\GOGPhysical\token.json`.
 2. **Bibliothèque** : liste de vos jeux avec jaquettes et recherche.
-3. **Téléchargement** : `setup_*.exe` + tous les `.bin` de la langue choisie, et les
-   DLC cochés. Reprise automatique et vérification MD5 avec les sommes publiées par
+3. **Téléchargement** : `setup_*.exe` + tous les `.bin` de la langue choisie, les
+   DLC cochés et, si on les coche, les patchs (`patch_*.exe`, décochés par défaut). Reprise automatique et vérification MD5 avec les sommes publiées par
    GOG ; si un fichier est abîmé, seuls les morceaux fautifs sont retéléchargés.
 4. **Extraction** avec `innoextract --gog` (jeu de base puis DLC dans le même dossier).
 5. **Nouveau script Inno Setup** (`build/setup.iss`) : fichiers du jeu, raccourcis lus
@@ -22,6 +22,18 @@ disques suivants au fur et à mesure : rien à copier ni à assembler à la main
 6. **Compilation** avec `ISCC.exe` : `setup.exe` + `setup-1a.bin`, `setup-1b.bin`, `setup-2a.bin`…
 7. **Une ISO par disque** (ISO 9660 + Joliet + UDF) : le disque 1 contient
    `setup.exe`, `autorun.inf` et ses tranches, les suivants leurs tranches.
+
+### DLC et patchs
+
+- Chaque installateur est extrait à part ; le fichier `goggame-*.info` (champ
+  `rootGameId`) indique s'il s'agit du jeu de base ou d'un DLC.
+- Les DLC ont **leur propre installateur et leurs propres disques**
+  (`<Jeu> - DLC - Disque N sur M.iso`). Chaque DLC y est un composant que l'on peut
+  cocher. L'installateur retrouve le dossier du jeu de base via sa clé de
+  désinstallation (même AppId) et prévient si le jeu n'est pas installé.
+- Les patchs cochés sont gravés dans un dossier `Patchs\` du dernier disque du jeu
+  s'il reste de la place, sinon sur une ISO à part (`<Jeu> - Patchs.iso`). Ils ne
+  servent qu'à mettre à jour une installation plus ancienne.
 
 | Format | Tranches par disque | Taille d'une tranche |
 |---|---|---|
@@ -63,7 +75,7 @@ gog-physical          # interface graphique
 ```powershell
 gog-physical-cli login                    # connexion (copier-coller de l'adresse finale)
 gog-physical-cli library                  # liste des jeux avec leur identifiant
-gog-physical-cli build 1207664643 --lang fr --dlc --media dvd5
+gog-physical-cli build 1207664643 --lang fr --dlc --media dvd5   # --patches pour les patchs
 gog-physical-cli repack D:\GOG\witcher3 --media bd25   # installateurs déjà téléchargés
 ```
 
