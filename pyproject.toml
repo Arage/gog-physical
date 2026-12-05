@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gog-physical"
+version = "0.1.0"
+description = "Transforme les installateurs hors ligne GOG en images ISO DVD / Blu-ray multi-disques."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "PySide6>=6.6",
+    "requests>=2.31",
+    "pycdlib>=1.14",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+gog-physical-cli = "gogphysical.cli:main"
+
+[project.gui-scripts]
+gog-physical = "gogphysical.ui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["gogphysical*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

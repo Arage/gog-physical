@@ -1,0 +1,117 @@
+# GOG Physical
+
+Application de bureau (Python + PySide6, thème flat sombre) qui transforme les
+**installateurs hors ligne** de votre bibliothèque GOG en **images ISO DVD ou Blu-ray**.
+Pour les gros jeux, l'installation démarre depuis le disque 1 et demande les
+disques suivants au fur et à mesure : rien à copier ni à assembler à la main.
+
+## Fonctionnement
+
+1. **Connexion GOG** : page officielle de GOG (vue web intégrée ou navigateur).
+   L'application ne voit jamais votre mot de passe : elle reçoit un jeton OAuth,
+   stocké dans `%APPDATA%\GOGPhysical\token.json`.
+2. **Bibliothèque** : liste de vos jeux avec jaquettes et recherche.
+3. **Téléchargement** : `setup_*.exe` + tous les `.bin` de la langue choisie, et les
+   DLC cochés. Reprise automatique et vérification MD5 avec les sommes publiées par
+   GOG ; si un fichier est abîmé, seuls les morceaux fautifs sont retéléchargés.
+4. **Extraction** avec `innoextract --gog` (jeu de base puis DLC dans le même dossier).
+5. **Nouveau script Inno Setup** (`build/setup.iss`) : fichiers du jeu, raccourcis lus
+   dans `goggame-*.info`, icône, composants DirectX / Visual C++ détectés, et surtout
+   le **découpage multi-disque** (`DiskSpanning`, `SlicesPerDisk`, `DiskSliceSize`)
+   calculé pour le format choisi.
+6. **Compilation** avec `ISCC.exe` : `setup.exe` + `setup-1a.bin`, `setup-1b.bin`, `setup-2a.bin`…
+7. **Une ISO par disque** (ISO 9660 + Joliet + UDF) : le disque 1 contient
+   `setup.exe`, `autorun.inf` et ses tranches, les suivants leurs tranches.
+
+| Format | Tranches par disque | Taille d'une tranche |
+|---|---|---|
+| CD 700 Mo | 1 | 725 Mo |
+| DVD-5 (4,7 Go) | 3 | 1,56 Go |
+| DVD-9 (8,5 Go) | 5 | 1,71 Go |
+| BD-25 | 12 | 2,08 Go |
+| BD-50 | 24 | 2,08 Go |
+| BDXL 100 Go | 26 | 3,85 Go (Inno Setup ≥ 6.5.2) |
+
+## Prérequis
+
+- **Python 3.10+**
+- **innoextract** ≥ 1.9 : <https://constexpr.org/innoextract/>. Mettez `innoextract.exe`
+  dans le PATH, dans un dossier `tools/` à la racine du projet, ou indiquez son
+  chemin dans *Paramètres*. Si un installateur GOG très récent est refusé
+  (« not a supported Inno Setup installer »), utilisez une version compilée depuis
+  la branche `master` du dépôt innoextract.
+- **Inno Setup 6** (fournit `ISCC.exe`) : <https://jrsoftware.org/isdl.php>.
+  C'est un outil Windows : sous Linux / macOS il faut Wine + Inno Setup installé
+  dans Wine. Le format BDXL demande Inno Setup 6.5.2 ou plus récent.
+- De l'espace disque : comptez environ **3 fois la taille du jeu** (installateurs +
+  extraction + nouvel installateur) plus les ISO. Décochez « Conserver les fichiers
+  intermédiaires » pour faire le ménage automatiquement à la fin.
+
+## Installation et lancement (Windows)
+
+```powershell
+cd gog-physical
+py -m venv .venv
+.venv\Scripts\activate
+pip install -e .
+gog-physical          # interface graphique
+# ou : python -m gogphysical
+```
+
+## Ligne de commande (optionnelle)
+
+```powershell
+gog-physical-cli login                    # connexion (copier-coller de l'adresse finale)
+gog-physical-cli library                  # liste des jeux avec leur identifiant
+gog-physical-cli build 1207664643 --lang fr --dlc --media dvd5
+gog-physical-cli repack D:\GOG\witcher3 --media bd25   # installateurs déjà téléchargés
+```
+
+L'interface permet aussi d'**importer un dossier d'installateurs** déjà présents sur
+le disque (bouton « Importer des installateurs… »).
+
+## Dossier de travail
+
+Par défaut `~\GOGPhysical\<jeu>_<id>\` :
+
+```
+installers\   setup_*.exe, *.bin (+ .md5 de vérification)
+extracted\    sortie d'innoextract (app\, commonappdata\…)
+build\        setup.iss et output\ (setup.exe + tranches)
+iso\          <Jeu> - Disque N sur M.iso
+project.json  étapes terminées, format choisi
+```
+
+## Limites connues
+
+- Le script Inno est reconstruit à partir des fichiers extraits : le code Pascal des
+  installateurs GOG d'origine (clés de registre spécifiques, scripts Galaxy) n'est
+  pas récupérable. Les jeux GOG fonctionnent en général sans, mais les rares jeux qui
+  lisent une clé de registre GOG peuvent demander un ajustement du `.iss`
+  (section `[Registry]`).
+- Les arguments silencieux des composants (DirectX, Visual C++…) sont déduits du nom
+  du fichier ; l'option peut être décochée à l'installation.
+- Seuls les installateurs Windows sont gérés (Inno Setup).
+
+## Tests
+
+```powershell
+pip install -e .[dev]
+pytest
+```
+
+## Structure
+
+```
+gogphysical/
+  gog/        auth.py (OAuth), api.py (bibliothèque, détails, downlinks),
+              downloader.py (reprise + MD5), checksum.py (XML GOG)
+  pipeline/   extract.py (innoextract), gameinfo.py (analyse), iss.py (script),
+              media.py (formats et découpage), compiler.py (ISCC), iso.py (pycdlib),
+              project.py (enchaînement des étapes)
+  ui/         app.py, login_page.py, library_page.py, game_page.py, settings_page.py, theme.py
+  cli.py
+```
+
+La logique de connexion, de manifeste et de vérification s'inspire de
+[gogrepoc](https://github.com/Kalanyr/gogrepoc), sans l'appeler.
