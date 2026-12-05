@@ -23,6 +23,11 @@ QSS = f"""
 QMainWindow, QWidget#Root, QStackedWidget, QScrollArea, QScrollArea > QWidget > QWidget {{
     background: {BG};
 }}
+QWidget#Frame {{ background: {BORDER}; }}
+QWidget#TitleBar {{ background: {SURFACE}; border-bottom: 1px solid {BORDER}; }}
+QLabel#TitleLogo {{ font-size: 10.5pt; font-weight: 700; }}
+QLabel#TitleLogoAccent {{ color: {ACCENT}; font-size: 10.5pt; font-weight: 700; }}
+QPushButton#Caption {{ background: transparent; border: none; border-radius: 0; padding: 0; }}
 QWidget#Sidebar {{
     background: {SURFACE};
     border-right: 1px solid {BORDER};

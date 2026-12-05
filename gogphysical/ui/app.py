@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QStackedWidget,
@@ -19,6 +19,7 @@ from gogphysical.ui.game_page import GamePage
 from gogphysical.ui.library_page import LibraryPage
 from gogphysical.ui.login_page import LoginPage
 from gogphysical.ui.settings_page import SettingsPage
+from gogphysical.ui.titlebar import EdgeResizer, TitleBar
 from gogphysical.ui.widgets import label
 
 
@@ -26,18 +27,33 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(APP_NAME)
+        # Fenêtre sans cadre Windows : barre de titre et boutons intégrés à l'app.
+        # MinMaxButtons + SystemMenu gardent la réduction depuis la barre des tâches.
+        self.setWindowFlags(
+            Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint | Qt.WindowSystemMenuHint
+        )
         self.resize(1280, 820)
         self.setMinimumSize(1040, 680)
         self.settings = Settings.load()
         self.session = GogSession()
         self.api = GogApi(self.session)
 
+        frame = QWidget()
+        frame.setObjectName("Frame")
+        frame.setAttribute(Qt.WA_StyledBackground, True)
+        self.setCentralWidget(frame)
+        outer = QVBoxLayout(frame)
+        outer.setContentsMargins(1, 1, 1, 1)
+        outer.setSpacing(0)
+        self.titlebar = TitleBar(self)
+        outer.addWidget(self.titlebar)
         root = QWidget()
         root.setObjectName("Root")
-        self.setCentralWidget(root)
+        outer.addWidget(root, 1)
         h = QHBoxLayout(root)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(0)
+        self.resizer = EdgeResizer(self)
 
         side = QWidget()
         side.setObjectName("Sidebar")
@@ -45,11 +61,7 @@ class MainWindow(QMainWindow):
         sv = QVBoxLayout(side)
         sv.setContentsMargins(14, 18, 14, 14)
         sv.setSpacing(4)
-        logo = QHBoxLayout()
-        logo.addWidget(label("GOG", "LogoAccent"))
-        logo.addWidget(label("Physical", "Logo"))
-        logo.addStretch(1)
-        sv.addLayout(logo)
+        sv.addSpacing(6)
         self.nav_library = self._nav("Bibliothèque")
         self.nav_settings = self._nav("Paramètres")
         sv.addWidget(self.nav_library)
@@ -82,6 +94,15 @@ class MainWindow(QMainWindow):
 
         self._update_account()
         self.show_page(self.library if self.session.logged_in else self.login)
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.WindowStateChange:
+            maximized = self.isMaximized()
+            self.titlebar.sync_state()
+            # Pas de liseré quand la fenêtre est agrandie
+            m = 0 if maximized else 1
+            self.centralWidget().layout().setContentsMargins(m, m, m, m)
+        super().changeEvent(event)
 
     def _nav(self, text: str) -> QPushButton:
         b = QPushButton(text)
