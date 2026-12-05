@@ -80,6 +80,13 @@ def slice_layout(media: Media, allow_large_slices: bool = False) -> SliceLayout:
     )
 
 
+def media_label(media: Media) -> str:
+    """Libellé traduit du format (repli sur le libellé français intégré)."""
+    from gogphysical.i18n import tr
+    text = tr("media." + media.key)
+    return media.label if text == "media." + media.key else text
+
+
 def estimate_disks(payload_bytes: int, media: Media) -> int:
     """Estimation (sans compression) du nombre de disques nécessaires."""
     return max(1, math.ceil((payload_bytes + FIRST_DISK_RESERVE) / media.usable))

@@ -107,6 +107,20 @@ project.json  étapes terminées, format choisi
   du fichier ; l'option peut être décochée à l'installation.
 - Seuls les installateurs Windows sont gérés (Inno Setup).
 
+## Langues
+
+L'interface est disponible en français et en anglais ; la langue se choisit dans
+*Paramètres* (« Automatique » suit la langue du système). Les textes sont dans
+`gogphysical/i18n/locales/` : un fichier JSON par langue (`fr.json`, `en.json`),
+avec des clés à plat (`"library.title"`) et des champs `{nom}` remplis par le code.
+
+Pour ajouter une langue : copier `en.json` en `<code>.json` (ex. `de.json`), traduire
+les valeurs et renseigner `_meta.name` (« Deutsch »). Elle apparaît alors dans les
+paramètres. Un dossier `locales` placé dans `%APPDATA%\GOGPhysical\` est aussi lu
+(et prioritaire) pour tester une traduction sans toucher au programme. Une clé absente
+est cherchée en anglais puis en français. Le test `tests/test_i18n.py` vérifie que
+les fichiers ont les mêmes clés et les mêmes champs.
+
 ## Tests
 
 ```powershell
@@ -123,6 +137,7 @@ gogphysical/
   pipeline/   extract.py (innoextract), gameinfo.py (analyse), iss.py (script),
               media.py (formats et découpage), compiler.py (ISCC), iso.py (pycdlib),
               project.py (enchaînement des étapes)
+  i18n/       tr() et locales/*.json (une langue par fichier)
   ui/         app.py, login_page.py, library_page.py, game_page.py, settings_page.py, theme.py
   cli.py
 ```

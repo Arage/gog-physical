@@ -246,7 +246,8 @@ def analyse(root: Path, title: str, base_id: Optional[int] = None) -> ExtractedG
     if any(p.is_file() for p in root.iterdir()):
         game.sources.append(Source("", "{app}", recursive=False))
     if not game.sources:
-        raise ValueError("Le dossier extrait est vide : installateur non reconnu.")
+        from gogphysical.i18n import tr
+        raise ValueError(tr("err.extract_empty"))
 
     app_dirs = game.app_dirs()
     info, gid = _read_info_files(app_dirs, base_id)

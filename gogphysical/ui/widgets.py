@@ -25,9 +25,12 @@ class Card(QFrame):
 def human_size(n: int) -> str:
     if n <= 0:
         return "?"
-    for unit in ("o", "Ko", "Mo", "Go", "To"):
-        if n < 1024 or unit == "To":
-            return f"{n:.1f} {unit}".replace(".", ",") if unit != "o" else f"{n} o"
+    from gogphysical.i18n import tr
+    units = tr("units.sizes").split(",")
+    sep = tr("units.decimal")
+    for i, unit in enumerate(units):
+        if n < 1024 or i == len(units) - 1:
+            return f"{n:.1f} {unit}".replace(".", sep) if i else f"{n} {unit}"
         n /= 1024
     return str(n)
 

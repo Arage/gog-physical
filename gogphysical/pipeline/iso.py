@@ -10,7 +10,8 @@ from typing import Optional
 
 import pycdlib
 
-from gogphysical.pipeline.media import FS_OVERHEAD, Media
+from gogphysical.i18n import tr
+from gogphysical.pipeline.media import FS_OVERHEAD, Media, media_label
 from gogphysical.pipeline.reporting import Reporter
 
 PATCH_DIR = "Patchs"
@@ -84,7 +85,10 @@ def _patch_readme(title: str) -> str:
         f"{title} - patchs GOG\r\n\r\n"
         "Ces patchs mettent à jour une installation existante d'une version à la\r\n"
         "suivante. Ils ne sont pas nécessaires après une installation depuis ces\r\n"
-        "disques, qui contiennent déjà la dernière version.\r\n"
+        "disques, qui contiennent déjà la dernière version.\r\n\r\n"
+        "These patches update an existing installation from one version to the next.\r\n"
+        "They are not needed after installing from these discs, which already contain\r\n"
+        "the latest version.\r\n"
     )
 
 
@@ -176,11 +180,11 @@ def build_isos(
 
             label = volume_label(title, number, count, tag=tag)
             target = out_dir / (f"{base_name} - Disque {number} sur {count}.iso" if count > 1 else f"{base_name}.iso")
-            rep.log(f"Image {number}/{count} : {target.name} (volume {label})")
-            size = write_iso(entries, target, label, rep, f"Écriture ISO {set_name or 'jeu'} {number}/{count}")
+            rep.log(tr("log.iso_image", i=number, n=count, name=target.name, label=label))
+            size = write_iso(entries, target, label, rep, tr("log.iso_writing", set=set_name or tr("log.set_game"), i=number, n=count))
             fits = size <= media.capacity
             if not fits:
-                rep.log(f"  ⚠ {target.name} fait {size / 1e9:.2f} Go, plus que la capacité {media.label}.")
+                rep.log("  ⚠ " + tr("log.iso_too_big", name=target.name, size=f"{size / 1e9:.2f}", media=media_label(media)))
             images.append(DiscImage(number, target, size, fits, set_name))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -194,14 +198,14 @@ def build_patch_iso(patches: list[Path], out_dir: Path, title: str, media: Media
     readme.write_text(_patch_readme(title), encoding="utf-8-sig")
     entries = [(readme, "LISEZMOI.txt")] + [(p, f"{PATCH_DIR}/{p.name}") for p in patches]
     target = out_dir / f"{safe_filename(title)} - Patchs.iso"
-    rep.log(f"Image des patchs : {target.name}")
+    rep.log(tr("log.iso_patches", name=target.name))
     try:
-        size = write_iso(entries, target, volume_label(title, 1, 1, tag="P"), rep, "Écriture ISO patchs")
+        size = write_iso(entries, target, volume_label(title, 1, 1, tag="P"), rep, tr("log.iso_writing_patches"))
     finally:
         readme.unlink(missing_ok=True)
     fits = size <= media.capacity
     if not fits:
-        rep.log(f"  ⚠ {target.name} dépasse la capacité {media.label}.")
+        rep.log("  ⚠ " + tr("log.iso_patches_too_big", name=target.name, media=media_label(media)))
     return DiscImage(1, target, size, fits, "Patchs")
 
 

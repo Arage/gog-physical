@@ -31,6 +31,7 @@ class Settings:
     iscc_path: str = ""               # vide = détection automatique
     wine_path: str = ""               # hors Windows seulement
     language: str = "fr"              # langue préférée des installateurs (code GOG court)
+    ui_language: str = "auto"         # langue de l'interface (code de fichier i18n/locales, ou "auto")
     media: str = "dvd5"
     compression: str = "lzma2/fast"
     include_dlc: bool = True

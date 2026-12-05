@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (
     QScrollArea, QVBoxLayout, QWidget,
 )
 
+from gogphysical import i18n
 from gogphysical.config import Settings
+from gogphysical.i18n import tr
 from gogphysical.gog.api import LANG_TABLE
 from gogphysical.tools import IS_WINDOWS, find_innoextract, find_iscc, find_wine
 from gogphysical.ui import theme
@@ -23,16 +25,16 @@ class PathField(QWidget):
         self.edit = QLineEdit(value)
         self.edit.setPlaceholderText(placeholder)
         lay.addWidget(self.edit, 1)
-        b = QPushButton("Parcourir…")
+        b = QPushButton(tr("settings.browse"))
         lay.addWidget(b)
         self._dir, self._filt = directory, filt
         b.clicked.connect(self._browse)
 
     def _browse(self) -> None:
         if self._dir:
-            p = QFileDialog.getExistingDirectory(self, "Choisir un dossier", self.edit.text())
+            p = QFileDialog.getExistingDirectory(self, tr("settings.choose_folder"), self.edit.text())
         else:
-            p, _ = QFileDialog.getOpenFileName(self, "Choisir un fichier", self.edit.text(), self._filt)
+            p, _ = QFileDialog.getOpenFileName(self, tr("settings.choose_file"), self.edit.text(), self._filt)
         if p:
             self.edit.setText(p)
 
@@ -42,13 +44,14 @@ class PathField(QWidget):
 
 class SettingsPage(QWidget):
     saved = Signal()
+    ui_language_changed = Signal(str)
 
     def __init__(self, settings: Settings, parent=None) -> None:
         super().__init__(parent)
         self.settings = settings
         outer = QVBoxLayout(self)
         outer.setContentsMargins(28, 24, 28, 16)
-        outer.addWidget(label("Paramètres", "H1"))
+        outer.addWidget(label(tr("nav.settings"), "H1"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         inner = QWidget()
@@ -59,43 +62,48 @@ class SettingsPage(QWidget):
 
         s = settings
         c1 = Card()
-        c1.body.addWidget(label("Dossiers et préférences", "H2"))
+        c1.body.addWidget(label(tr("settings.prefs"), "H2"))
         f1 = QFormLayout()
         f1.setVerticalSpacing(10)
-        self.work = PathField(s.work_dir, "Dossier de travail", directory=True)
-        f1.addRow("Dossier de travail", self.work)
+        self.ui_lang = QComboBox()
+        self.ui_lang.addItem(tr("settings.ui_language_auto"), "auto")
+        for code, name in i18n.available().items():
+            self.ui_lang.addItem(name, code)
+        self.ui_lang.setCurrentIndex(max(0, self.ui_lang.findData(s.ui_language or "auto")))
+        f1.addRow(tr("settings.ui_language"), self.ui_lang)
+        self.work = PathField(s.work_dir, tr("settings.work_dir"), directory=True)
+        f1.addRow(tr("settings.work_dir"), self.work)
         self.lang = QComboBox()
         for code, name in LANG_TABLE.items():
             self.lang.addItem(f"{name} ({code})", code)
         self.lang.setCurrentIndex(max(0, self.lang.findData(s.language)))
-        f1.addRow("Langue préférée", self.lang)
+        f1.addRow(tr("settings.game_language"), self.lang)
         self.install_root = QLineEdit(s.install_dir_root)
-        self.install_root.setToolTip("Dossier d'installation proposé par l'installateur des disques. Constantes Inno acceptées ({sd}, {autopf}…).")
-        f1.addRow("Installer les jeux dans", self.install_root)
-        self.dlc = QCheckBox("Cocher les DLC par défaut")
+        self.install_root.setToolTip(tr("settings.install_root_tip"))
+        f1.addRow(tr("settings.install_root"), self.install_root)
+        self.dlc = QCheckBox(tr("settings.dlc_default"))
         self.dlc.setChecked(s.include_dlc)
         f1.addRow("", self.dlc)
-        self.keep = QCheckBox("Conserver les fichiers intermédiaires (extraction, compilation)")
+        self.keep = QCheckBox(tr("settings.keep"))
         self.keep.setChecked(s.keep_intermediate)
         f1.addRow("", self.keep)
         c1.body.addLayout(f1)
         lay.addWidget(c1)
 
         c2 = Card()
-        c2.body.addWidget(label("Outils externes", "H2"))
+        c2.body.addWidget(label(tr("settings.tools"), "H2"))
         c2.body.addWidget(label(
-            "innoextract extrait les installateurs GOG ; Inno Setup (ISCC.exe) compile le nouvel "
-            "installateur multi-disque. Laissez vide pour la détection automatique.",
+            tr("settings.tools_intro"),
             "Muted", wrap=True,
         ))
         f2 = QFormLayout()
         f2.setVerticalSpacing(10)
-        exe = "Exécutables (*.exe)" if IS_WINDOWS else ""
-        self.inno = PathField(s.innoextract_path, "Détection automatique", filt=exe)
+        exe = tr("settings.exe_filter") if IS_WINDOWS else ""
+        self.inno = PathField(s.innoextract_path, tr("settings.auto_detect"), filt=exe)
         f2.addRow("innoextract", self.inno)
-        self.iscc = PathField(s.iscc_path, "Détection automatique", filt="ISCC.exe (ISCC.exe)")
+        self.iscc = PathField(s.iscc_path, tr("settings.auto_detect"), filt="ISCC.exe (ISCC.exe)")
         f2.addRow("ISCC.exe", self.iscc)
-        self.wine = PathField(s.wine_path, "Détection automatique")
+        self.wine = PathField(s.wine_path, tr("settings.auto_detect"))
         if not IS_WINDOWS:
             f2.addRow("Wine", self.wine)
         c2.body.addLayout(f2)
@@ -103,8 +111,8 @@ class SettingsPage(QWidget):
         c2.body.addWidget(self.status)
         links = QHBoxLayout()
         for text, url in (
-            ("Télécharger innoextract", "https://constexpr.org/innoextract/"),
-            ("Télécharger Inno Setup 6", "https://jrsoftware.org/isdl.php"),
+            (tr("settings.get_innoextract"), "https://constexpr.org/innoextract/"),
+            (tr("settings.get_inno"), "https://jrsoftware.org/isdl.php"),
         ):
             b = QPushButton(text)
             b.setObjectName("Link")
@@ -117,7 +125,7 @@ class SettingsPage(QWidget):
 
         row = QHBoxLayout()
         row.addStretch(1)
-        b = QPushButton("Enregistrer")
+        b = QPushButton(tr("settings.save"))
         b.setObjectName("Primary")
         b.clicked.connect(self.save)
         row.addWidget(b)
@@ -127,8 +135,8 @@ class SettingsPage(QWidget):
     def refresh_status(self) -> None:
         def line(name: str, path) -> str:
             if path:
-                return f"<span style='color:{theme.SUCCESS}'>✓</span> {name} : {path}"
-            return f"<span style='color:{theme.DANGER}'>✗</span> {name} : introuvable"
+                return f"<span style='color:{theme.SUCCESS}'>✓</span> " + tr("settings.tool_found", name=name, path=path)
+            return f"<span style='color:{theme.DANGER}'>✗</span> " + tr("settings.tool_missing", name=name)
 
         parts = [line("innoextract", find_innoextract(self.settings)), line("ISCC", find_iscc(self.settings))]
         if not IS_WINDOWS:
@@ -145,6 +153,11 @@ class SettingsPage(QWidget):
         s.innoextract_path = self.inno.text()
         s.iscc_path = self.iscc.text()
         s.wine_path = self.wine.text()
+        new_lang = self.ui_lang.currentData()
+        lang_changed = new_lang != (s.ui_language or "auto")
+        s.ui_language = new_lang
         s.save()
         self.refresh_status()
         self.saved.emit()
+        if lang_changed:
+            self.ui_language_changed.emit(new_lang)

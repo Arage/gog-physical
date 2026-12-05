@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 from gogphysical.config import Settings
+from gogphysical.i18n import tr
 from gogphysical.pipeline.reporting import Reporter
 from gogphysical.tools import find_innoextract, run
 
@@ -29,16 +30,13 @@ def extract(installers: list[Path], out_dir: Path, settings: Settings, rep: Repo
     """
     exe = find_innoextract(settings)
     if not exe:
-        raise ExtractError(
-            "innoextract est introuvable. Installez-le (https://constexpr.org/innoextract/) "
-            "ou indiquez son chemin dans les paramètres."
-        )
+        raise ExtractError(tr("err.innoextract_missing"))
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     for i, setup in enumerate(installers, 1):
         rep.check()
-        rep.log(f"Extraction {i}/{len(installers)} : {setup.name}")
+        rep.log(tr("log.extracting", i=i, n=len(installers), name=setup.name))
 
         counter = {"n": 0}
 
@@ -46,7 +44,7 @@ def extract(installers: list[Path], out_dir: Path, settings: Settings, rep: Repo
             if line.startswith(" - "):
                 counter["n"] += 1
                 if counter["n"] % 50 == 0:
-                    rep.progress(0, 0, f"{label} : {counter['n']} fichiers extraits")
+                    rep.progress(0, 0, tr("log.extracted_progress", name=label, n=counter["n"]))
             else:
                 rep.log("  " + line)
 
@@ -54,11 +52,11 @@ def extract(installers: list[Path], out_dir: Path, settings: Settings, rep: Repo
             [exe, "--gog", "--progress=0", "--color=0", "--exclude-temp", "--output-dir", str(out_dir), str(setup)],
             rep, on_line=on_line,
         )
-        rep.log(f"  {counter['n']} fichiers extraits")
+        rep.log("  " + tr("log.extracted", n=counter["n"]))
         if code != 0:
-            raise ExtractError(f"innoextract a échoué sur {setup.name} (code {code}).")
+            raise ExtractError(tr("err.innoextract_failed", name=setup.name, code=code))
     if not any(out_dir.iterdir()):
-        raise ExtractError("innoextract n'a produit aucun fichier.")
+        raise ExtractError(tr("err.innoextract_empty"))
     return out_dir
 
 

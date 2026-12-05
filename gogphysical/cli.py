@@ -72,6 +72,8 @@ def _report(images) -> None:
 
 def main(argv=None) -> int:
     settings = Settings.load()
+    from gogphysical import i18n
+    i18n.set_language(settings.ui_language)
     p = argparse.ArgumentParser(prog="gog-physical-cli", description="Installateurs GOG -> ISO DVD/Blu-ray")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("login", help="se connecter au compte GOG")

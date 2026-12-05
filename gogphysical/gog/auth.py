@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import requests
 
 from gogphysical.config import config_dir
+from gogphysical.i18n import tr
 
 # Identifiants publics du client GOG Galaxy (repris de gogrepoc).
 CLIENT_ID = "46899977096215655"
@@ -121,13 +122,13 @@ class GogSession:
             timeout=30,
         )
         if r.status_code != 200:
-            raise AuthError(f"Échec de l'échange du code ({r.status_code}) : {r.text[:200]}")
+            raise AuthError(tr("err.auth_exchange", code=r.status_code, text=r.text[:200]))
         self._store(r.json())
 
     def refresh(self, force: bool = False) -> None:
         with self._lock:
             if not self.token:
-                raise AuthError("Non connecté.")
+                raise AuthError(tr("err.not_logged_in"))
             if not force and time.time() + 300 < self.token.get("expiry", 0):
                 return
             r = requests.get(
@@ -142,7 +143,7 @@ class GogSession:
                 timeout=30,
             )
             if r.status_code != 200:
-                raise AuthError("La session GOG a expiré, reconnectez-vous.")
+                raise AuthError(tr("err.session_expired"))
             self._store(r.json())
 
     def logout(self) -> None:

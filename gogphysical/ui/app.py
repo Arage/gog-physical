@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 
 from gogphysical import APP_NAME, __version__
 from gogphysical.assets import asset
+from gogphysical import i18n
+from gogphysical.i18n import tr
 from gogphysical.config import Settings
 from gogphysical.gog.api import GogApi
 from gogphysical.gog.auth import GogSession
@@ -22,6 +24,9 @@ from gogphysical.ui.login_page import LoginPage
 from gogphysical.ui.settings_page import SettingsPage
 from gogphysical.ui.titlebar import EdgeResizer, TitleBar
 from gogphysical.ui.widgets import label
+
+
+_WINDOWS: list = []  # garde une référence sur la fenêtre principale active
 
 
 class MainWindow(QMainWindow):
@@ -63,14 +68,14 @@ class MainWindow(QMainWindow):
         sv.setContentsMargins(14, 18, 14, 14)
         sv.setSpacing(4)
         sv.addSpacing(6)
-        self.nav_library = self._nav("Bibliothèque")
-        self.nav_settings = self._nav("Paramètres")
+        self.nav_library = self._nav(tr("nav.library"))
+        self.nav_settings = self._nav(tr("nav.settings"))
         sv.addWidget(self.nav_library)
         sv.addWidget(self.nav_settings)
         sv.addStretch(1)
         self.account = label("", "Muted", wrap=True)
         sv.addWidget(self.account)
-        self.btn_logout = QPushButton("Se déconnecter")
+        self.btn_logout = QPushButton(tr("nav.logout"))
         self.btn_logout.setObjectName("NavButton")
         self.btn_logout.clicked.connect(self.logout)
         sv.addWidget(self.btn_logout)
@@ -92,9 +97,30 @@ class MainWindow(QMainWindow):
         self.game.back.connect(lambda: self.show_page(self.library if self.session.logged_in else self.login))
         self.nav_library.clicked.connect(lambda: self.show_page(self.library if self.session.logged_in else self.login))
         self.nav_settings.clicked.connect(lambda: self.show_page(self.settings_page))
+        self.settings_page.ui_language_changed.connect(self._change_language)
 
         self._update_account()
         self.show_page(self.library if self.session.logged_in else self.login)
+
+    def _change_language(self, code: str) -> None:
+        """Recrée la fenêtre dans la nouvelle langue (sauf si une tâche tourne)."""
+        task = self.game.task
+        if task is not None and task.isRunning():
+            QMessageBox.information(self, tr("nav.settings"), tr("settings.language_later"))
+            return
+        i18n.set_language(code)
+        new = MainWindow()
+        new.setGeometry(self.geometry())
+        new.show_page(new.settings_page)
+        if self.isMaximized():
+            new.showMaximized()
+        else:
+            new.show()
+        _WINDOWS.append(new)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        self.close()
+        if self in _WINDOWS:
+            _WINDOWS.remove(self)
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.WindowStateChange:
@@ -119,7 +145,7 @@ class MainWindow(QMainWindow):
 
     def _update_account(self) -> None:
         self.btn_logout.setVisible(self.session.logged_in)
-        self.account.setText("Connecté à GOG" if self.session.logged_in else "Non connecté")
+        self.account.setText(tr("nav.connected") if self.session.logged_in else tr("nav.disconnected"))
 
     def _after_login(self) -> None:
         self._update_account()
@@ -127,7 +153,7 @@ class MainWindow(QMainWindow):
         self.show_page(self.library)
 
     def logout(self) -> None:
-        if QMessageBox.question(self, "Déconnexion", "Se déconnecter du compte GOG ?") != QMessageBox.Yes:
+        if QMessageBox.question(self, tr("nav.logout_title"), tr("nav.logout_confirm")) != QMessageBox.Yes:
             return
         self.session.logout()
         self._update_account()
@@ -162,7 +188,9 @@ def main() -> int:
     pal.setColor(QPalette.Highlight, QColor(theme.ACCENT_SOFT))
     app.setPalette(pal)
     app.setStyleSheet(theme.QSS)
+    i18n.set_language(Settings.load().ui_language)
     win = MainWindow()
+    _WINDOWS.append(win)
     win.show()
     return app.exec()
 

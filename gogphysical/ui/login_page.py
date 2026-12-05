@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogphysical.assets import asset
+from gogphysical.i18n import tr
 from gogphysical.gog.auth import GogSession, extract_code, is_success_url, login_url
 from gogphysical.ui.widgets import Card, center, label
 from gogphysical.ui.workers import run_task
@@ -31,7 +32,7 @@ class WebLoginDialog(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Connexion à GOG")
+        self.setWindowTitle(tr("login.title"))
         self.resize(520, 720)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -68,28 +69,25 @@ class LoginPage(QWidget):
         logo.setPixmap(QIcon(asset("logo_transparent.png")).pixmap(QSize(220, 176)))
         card.body.addWidget(logo)
         card.body.addSpacing(4)
-        card.body.addWidget(label("Connexion à GOG", "H1"))
+        card.body.addWidget(label(tr("login.title"), "H1"))
         card.body.addWidget(label(
-            "Connectez-vous avec votre compte GOG pour afficher votre bibliothèque. "
-            "La connexion se fait sur la page officielle de GOG : l'application ne voit "
-            "jamais votre mot de passe, elle reçoit seulement un jeton d'accès.",
+            tr("login.intro"),
             "Muted", wrap=True,
         ))
-        self.btn_login = QPushButton("Se connecter avec GOG")
+        self.btn_login = QPushButton(tr("login.button"))
         self.btn_login.setObjectName("Primary")
         self.btn_login.setMinimumHeight(42)
         self.btn_login.clicked.connect(self.start_login)
         card.body.addWidget(self.btn_login)
 
         card.body.addSpacing(8)
-        card.body.addWidget(label("Ou via votre navigateur", "H2"))
+        card.body.addWidget(label(tr("login.browser_title"), "H2"))
         card.body.addWidget(label(
-            "1. Ouvrez la page de connexion.  2. Une fois connecté, copiez l'adresse de la page "
-            "(elle contient « on_login_success » et « code= ») et collez-la ici.",
+            tr("login.browser_steps"),
             "Muted", wrap=True,
         ))
         row = QHBoxLayout()
-        b = QPushButton("Ouvrir dans le navigateur")
+        b = QPushButton(tr("login.open_browser"))
         b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(login_url())))
         row.addWidget(b)
         row.addStretch(1)
@@ -98,7 +96,7 @@ class LoginPage(QWidget):
         self.paste = QLineEdit()
         self.paste.setPlaceholderText("https://embed.gog.com/on_login_success?origin=client&code=…")
         row2.addWidget(self.paste, 1)
-        self.btn_paste = QPushButton("Valider")
+        self.btn_paste = QPushButton(tr("login.validate"))
         self.btn_paste.clicked.connect(self._from_paste)
         row2.addWidget(self.btn_paste)
         card.body.addLayout(row2)
@@ -111,7 +109,7 @@ class LoginPage(QWidget):
     def start_login(self) -> None:
         if not HAS_WEBENGINE:
             QDesktopServices.openUrl(QUrl(login_url()))
-            self.status.setText("Qt WebEngine indisponible : la page s'est ouverte dans votre navigateur. Collez l'adresse finale ci-dessous.")
+            self.status.setText(tr("login.no_webengine"))
             return
         dlg = WebLoginDialog(self)
         dlg.code_received.connect(self._exchange)
@@ -120,12 +118,12 @@ class LoginPage(QWidget):
     def _from_paste(self) -> None:
         code = extract_code(self.paste.text())
         if not code:
-            self.status.setText("Aucun code trouvé dans cette adresse.")
+            self.status.setText(tr("login.no_code"))
             return
         self._exchange(code)
 
     def _exchange(self, code: str) -> None:
-        self.status.setText("Connexion en cours…")
+        self.status.setText(tr("login.in_progress"))
         self.btn_login.setEnabled(False)
         self.btn_paste.setEnabled(False)
 
@@ -140,6 +138,6 @@ class LoginPage(QWidget):
             self.btn_login.setEnabled(True)
             self.btn_paste.setEnabled(True)
             self.status.setText("")
-            QMessageBox.warning(self, "Connexion impossible", msg)
+            QMessageBox.warning(self, tr("login.failed"), msg)
 
         run_task(self, lambda rep: self.session.login_with_code(code), done, fail, self._tasks)

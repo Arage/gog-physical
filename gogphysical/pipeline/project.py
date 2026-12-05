@@ -10,24 +10,17 @@ from typing import Optional
 
 from gogphysical.config import Settings
 from gogphysical.gog.api import DownloadFile, GogApi
+from gogphysical.i18n import tr
 from gogphysical.gog.downloader import Downloader, load_manifest, save_manifest
 from gogphysical.pipeline import compiler, extract as extractor, gameinfo, iso as isomaker
 from gogphysical.pipeline.iss import IssOptions, build_dlc_iss, build_iss, write_text
-from gogphysical.pipeline.media import MEDIA, estimate_disks, slice_layout
+from gogphysical.pipeline.media import MEDIA, estimate_disks, media_label, slice_layout
 from gogphysical.pipeline.reporting import Reporter
 from gogphysical.tools import to_iscc_path
 
 EXTRACT_LAYOUT = 2  # version de l'organisation du dossier extracted/
 
 STEPS = ("download", "extract", "iss", "compile", "iso")
-STEP_LABELS = {
-    "download": "Téléchargement",
-    "extract": "Extraction",
-    "iss": "Script Inno",
-    "compile": "Compilation",
-    "iso": "Images ISO",
-}
-
 
 def slugify(text: str) -> str:
     s = re.sub(r"[^A-Za-z0-9]+", "_", isomaker.ascii_name(text)).strip("_").lower()
@@ -115,7 +108,7 @@ class GameProject:
         """Projet à partir d'installateurs déjà présents sur le disque (CLI / import)."""
         exes = extractor.installers_in(installers_dir)
         if not exes:
-            raise FileNotFoundError(f"Aucun setup_*.exe dans {installers_dir}")
+            raise FileNotFoundError(tr("err.no_setup_in", folder=installers_dir))
         title = title or guess_title(exes[0].name)
         proj = cls.open(settings, title)
         proj._local_installers = installers_dir
@@ -186,7 +179,7 @@ class GameProject:
     def extract(self, rep: Reporter) -> None:
         exes = self.selected_setups()
         if not exes:
-            raise FileNotFoundError("Aucun installateur setup_*.exe téléchargé.")
+            raise FileNotFoundError(tr("err.no_setup_downloaded"))
         if not self.state.version:
             self.state.version = guess_version(exes[0].name)
         if self.extracted.exists():
@@ -213,7 +206,7 @@ class GameProject:
                 is_dlc = bool(parts)  # par défaut : le premier est le jeu de base
             title = (info or {}).get("name") or (in_manifest[1] if in_manifest else guess_title(exe.name))
             parts.append(Part(exe.name, rel, "dlc" if is_dlc else "base", title, gid or None))
-            rep.log(f"  → {'DLC' if is_dlc else 'jeu de base'} : {title}")
+            rep.log("  → " + tr("log.part_dlc" if is_dlc else "log.part_base", title=title))
         bases = [p for p in parts if p.kind == "base"]
         if not bases:
             parts[0].kind = "base"
@@ -261,27 +254,25 @@ class GameProject:
         layout = slice_layout(media, allow_large_slices=media.key == "bd100")
         game = self.analyse()
         dlcs = self.analyse_dlcs()
-        rep.log(f"Découpage : {layout.slices_per_disk} tranche(s) de {layout.slice_size / 1e9:.3f} Go par disque")
+        rep.log(tr("log.layout", slices=layout.slices_per_disk, size=f"{layout.slice_size / 1e9:.3f}"))
         if layout.needs_inno_652:
-            rep.log("⚠ Ce format demande Inno Setup 6.5.2 ou plus récent (tranches de plus de 2,1 Go).")
-        rep.log(
-            f"Jeu de base : {game.total_size / 1e9:.2f} Go — estimation sans compression : "
-            f"{estimate_disks(game.total_size, media)} disque(s) {media.label}"
-        )
+            rep.log("⚠ " + tr("log.needs_652"))
+        rep.log(tr("log.base_size", size=f"{game.total_size / 1e9:.2f}",
+                   n=estimate_disks(game.total_size, media), media=media_label(media)))
         if game.primary:
-            rep.log(f"Exécutable principal : {game.primary.path}")
+            rep.log(tr("log.primary", path=game.primary.path))
         else:
-            rep.log("⚠ Aucun exécutable de jeu détecté : pas de raccourci créé.")
+            rep.log("⚠ " + tr("log.no_primary"))
         for r in game.redists:
-            rep.log(f"Composant détecté : {r.label} ({r.inno_path})")
+            rep.log(tr("log.redist", label=r.label, path=r.inno_path))
         shutil.rmtree(self.build, ignore_errors=True)
         scripts = [write_text(build_iss(game, self._opts(layout, "base")), self.script("base"))]
         if dlcs:
             size = sum(g.total_size for _, g in dlcs)
-            rep.log(f"DLC ({len(dlcs)}) : {size / 1e9:.2f} Go sur des disques séparés — " + ", ".join(t for t, _ in dlcs))
+            rep.log(tr("log.dlc_set", n=len(dlcs), size=f"{size / 1e9:.2f}", names=", ".join(t for t, _ in dlcs)))
             scripts.append(write_text(build_dlc_iss(dlcs, self._opts(layout, "dlc")), self.script("dlc")))
         for sc in scripts:
-            rep.log(f"Script écrit : {sc}")
+            rep.log(tr("log.script_written", path=sc))
         self._mark("iss")
         return scripts
 
@@ -290,10 +281,10 @@ class GameProject:
 
     def compile(self, rep: Reporter) -> None:
         for kind in self.kinds():
-            rep.log(f"Compilation : {'jeu de base' if kind == 'base' else 'DLC'}")
+            rep.log(tr("log.compiling", part=tr("log.set_base") if kind == "base" else "DLC"))
             compiler.compile_iss(self.script(kind), self.output(kind), self.settings, rep)
             disks = compiler.group_by_disk(self.output(kind))
-            rep.log(f"  {len(disks)} disque(s)")
+            rep.log("  " + tr("log.disc_count", n=len(disks)))
         self._mark("compile")
 
     def make_isos(self, rep: Reporter) -> list[isomaker.DiscImage]:
@@ -315,7 +306,7 @@ class GameProject:
             need = sum(p.stat().st_size for p in patches)
             if need <= isomaker.free_space_last_disc(base_disks, base_setup, media):
                 extras = [(p, f"{isomaker.PATCH_DIR}/{p.name}") for p in patches]
-                rep.log(f"{len(patches)} patch(s) ajouté(s) au dernier disque du jeu, dossier {isomaker.PATCH_DIR}")
+                rep.log(tr("log.patches_added", n=len(patches), folder=isomaker.PATCH_DIR))
         images += isomaker.build_isos(base_disks, base_setup, self.iso_dir, self.state.title, media, rep, icon,
                                       last_disc_extras=extras)
         if "dlc" in self.kinds():
@@ -323,14 +314,15 @@ class GameProject:
             images += isomaker.build_isos(
                 dlc_disks, self.output("dlc") / "setup.exe", self.iso_dir, self.state.title, media, rep, icon,
                 set_name="DLC", tag="DLC",
-                note="Ces disques installent les DLC. Installez d'abord le jeu de base : le dossier du jeu sera retrouvé automatiquement.",
+                note="Ces disques installent les DLC. Installez d'abord le jeu de base : son dossier sera retrouvé automatiquement.\r\n"
+                     "These discs install the DLC. Install the base game first: its folder will be found automatically.",
             )
         if patches and extras is None:
             images.append(isomaker.build_patch_iso(patches, self.iso_dir, self.state.title, media, rep))
         self.state.isos = [str(i.path) for i in images]
         self._mark("iso")
         if not self.settings.keep_intermediate:
-            rep.log("Suppression des fichiers intermédiaires (extraction et compilation)")
+            rep.log(tr("log.cleanup"))
             shutil.rmtree(self.extracted, ignore_errors=True)
             shutil.rmtree(self.build, ignore_errors=True)
         return images

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from gogphysical.gog.api import GogApi, LibraryGame
+from gogphysical.i18n import plural, tr
 from gogphysical.ui import theme
 from gogphysical.ui.widgets import label
 from gogphysical.ui.workers import run_task
@@ -49,20 +50,20 @@ class LibraryPage(QWidget):
         lay.setContentsMargins(28, 24, 28, 16)
         lay.setSpacing(14)
         head = QHBoxLayout()
-        head.addWidget(label("Bibliothèque", "H1"))
+        head.addWidget(label(tr("nav.library"), "H1"))
         self.count = label("", "Badge")
         head.addWidget(self.count)
         head.addStretch(1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Rechercher un jeu…")
+        self.search.setPlaceholderText(tr("library.search"))
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(280)
         head.addWidget(self.search)
-        self.btn_refresh = QPushButton("Actualiser")
+        self.btn_refresh = QPushButton(tr("library.refresh"))
         self.btn_refresh.clicked.connect(self.refresh)
         head.addWidget(self.btn_refresh)
-        btn_import = QPushButton("Importer des installateurs…")
-        btn_import.setToolTip("Créer des ISO à partir d'installateurs GOG déjà téléchargés")
+        btn_import = QPushButton(tr("library.import"))
+        btn_import.setToolTip(tr("library.import_tip"))
         btn_import.clicked.connect(self._import)
         head.addWidget(btn_import)
         lay.addLayout(head)
@@ -98,12 +99,12 @@ class LibraryPage(QWidget):
     def refresh(self) -> None:
         self._loaded = True
         self.btn_refresh.setEnabled(False)
-        self.status.setText("Chargement de la bibliothèque…")
+        self.status.setText(tr("library.loading"))
         run_task(self, lambda rep: self.api.library(), self._fill, self._error, self._tasks)
 
     def _error(self, msg: str) -> None:
         self.btn_refresh.setEnabled(True)
-        self.status.setText("Impossible de charger la bibliothèque : " + msg)
+        self.status.setText(tr("library.load_error", msg=msg))
 
     def _fill(self, games: list[LibraryGame]) -> None:
         self.btn_refresh.setEnabled(True)
@@ -114,7 +115,7 @@ class LibraryPage(QWidget):
         for g in games:
             it = QStandardItem(ph, g.title)
             it.setData(g, GAME_ROLE)
-            it.setToolTip(g.title + ("" if g.windows else "\n(pas d'installateur Windows)"))
+            it.setToolTip(g.title + ("" if g.windows else "\n" + tr("library.no_windows_short")))
             if not g.windows:
                 it.setForeground(QColor(theme.MUTED))
             else:
@@ -122,8 +123,8 @@ class LibraryPage(QWidget):
             self.model.appendRow(it)
             if g.thumbnail_url:
                 self._items_by_url.setdefault(g.thumbnail_url, []).append(it)
-        self.count.setText(f"{len(games)} jeux")
-        self.status.setText("" if games else "Aucun jeu dans la bibliothèque.")
+        self.count.setText(plural(len(games), "library.count"))
+        self.status.setText("" if games else tr("library.empty"))
         for url in self._items_by_url:
             self.net.get(QNetworkRequest(QUrl(url)))
 
@@ -142,11 +143,11 @@ class LibraryPage(QWidget):
         if not g:
             return
         if not g.windows:
-            QMessageBox.information(self, g.title, "Ce jeu n'a pas d'installateur Windows : impossible d'en faire un disque d'installation.")
+            QMessageBox.information(self, g.title, tr("library.no_windows"))
             return
         self.game_selected.emit(g)
 
     def _import(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Dossier contenant setup_*.exe et les .bin")
+        folder = QFileDialog.getExistingDirectory(self, tr("library.import_dialog"))
         if folder:
             self.local_import.emit(folder)

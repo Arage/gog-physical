@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QCursor, QGuiApplication, QIcon, QPainter, QPe
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from gogphysical.assets import asset
+from gogphysical.i18n import tr
 
 from gogphysical.ui import theme
 from gogphysical.ui.widgets import label
@@ -30,7 +31,7 @@ class CaptionButton(QPushButton):
         self.setFocusPolicy(Qt.NoFocus)
         self.setCursor(Qt.ArrowCursor)
         self.setObjectName("Caption")
-        tips = {"min": "Réduire", "max": "Agrandir", "close": "Fermer"}
+        tips = {"min": tr("window.minimize"), "max": tr("window.maximize"), "close": tr("window.close")}
         self.setToolTip(tips[kind])
 
     def paintEvent(self, _event) -> None:
@@ -112,7 +113,7 @@ class TitleBar(QWidget):
     def sync_state(self) -> None:
         m = self.win.isMaximized()
         self.btn_max.maximized = m
-        self.btn_max.setToolTip("Restaurer" if m else "Agrandir")
+        self.btn_max.setToolTip(tr("window.restore") if m else tr("window.maximize"))
         self.btn_max.update()
 
     def mousePressEvent(self, e) -> None:

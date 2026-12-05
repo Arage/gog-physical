@@ -14,6 +14,7 @@ from typing import Iterable, Optional
 from urllib.parse import unquote, urlparse
 
 from gogphysical.gog.api import DownloadFile, GogApi
+from gogphysical.i18n import tr
 from gogphysical.gog.checksum import ChecksumInfo, bad_chunks, md5_file, parse_checksum_xml
 from gogphysical.pipeline.reporting import Reporter
 
@@ -61,17 +62,17 @@ class Downloader:
         if f.filename:
             target = dest / f.filename
             if target.exists() and self._verify(target, checksum, quiet=True):
-                self.rep.log(f"  ✓ déjà téléchargé : {f.filename}")
+                self.rep.log("  ✓ " + tr("log.already_downloaded", name=f.filename))
                 return target
 
         target = self._fetch(f, dest)
         if checksum is None:
-            self.rep.log("  ⚠ GOG ne publie pas de somme MD5 pour ce fichier : non vérifié")
+            self.rep.log("  ⚠ " + tr("log.no_md5"))
             return target
         if not self._verify(target, checksum):
             self._repair(f, target, checksum)
             if not self._verify(target, checksum):
-                raise DownloadError(f"Le fichier {target.name} est corrompu après réparation.")
+                raise DownloadError(tr("err.corrupt", name=target.name))
         return target
 
     # -----------------------------------------------------------------------
@@ -81,7 +82,7 @@ class Downloader:
             headers["Range"] = f"bytes={start}-{'' if end is None else end}"
         r = self.session.get(f.href, headers=headers, stream=True, allow_redirects=True, timeout=60)
         if r.status_code not in (200, 206):
-            raise DownloadError(f"HTTP {r.status_code} pour {f.description}")
+            raise DownloadError(tr("err.http", code=r.status_code, name=f.description))
         return r
 
     def _fetch(self, f: DownloadFile, dest: Path) -> Path:
@@ -111,10 +112,10 @@ class Downloader:
                 self.rep.check()
                 out.write(buf)
                 done += len(buf)
-                self.rep.progress(done, total, f"Téléchargement {name}")
+                self.rep.progress(done, total, tr("log.downloading", name=name))
         r.close()
         part.replace(target)
-        self.rep.log(f"  ↓ {name} ({done / (1 << 20):.1f} Mo)")
+        self.rep.log(f"  ↓ {name} ({done / (1 << 20):.1f} {tr('units.mb')})")
         return target
 
     def _verify(self, path: Path, checksum: Optional[ChecksumInfo], quiet: bool = False) -> bool:
@@ -122,7 +123,7 @@ class Downloader:
             return path.exists()
         if checksum.total_size and path.stat().st_size != checksum.total_size:
             if not quiet:
-                self.rep.log(f"  ✗ taille incorrecte pour {path.name}")
+                self.rep.log("  ✗ " + tr("log.bad_size", name=path.name))
             return False
         if not checksum.md5:
             return True
@@ -130,10 +131,10 @@ class Downloader:
         if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
             if cache.read_text(encoding="ascii").strip() == checksum.md5:
                 return True
-        digest = md5_file(path, lambda d, t: self.rep.progress(d, t, f"Vérification {path.name}"))
+        digest = md5_file(path, lambda d, t: self.rep.progress(d, t, tr("log.verifying", name=path.name)))
         ok = digest == checksum.md5
         if not quiet:
-            self.rep.log(f"  {'✓ MD5 OK' if ok else '✗ MD5 incorrect'} : {path.name}")
+            self.rep.log("  " + tr("log.md5_ok" if ok else "log.md5_bad", name=path.name))
         # Mémorise la vérification pour ne pas recalculer plus tard
         if ok:
             cache.write_text(digest, encoding="ascii")
@@ -141,7 +142,7 @@ class Downloader:
 
     def _repair(self, f: DownloadFile, path: Path, checksum: ChecksumInfo) -> None:
         if not checksum.chunks:
-            self.rep.log("  ↻ retéléchargement complet")
+            self.rep.log("  ↻ " + tr("log.full_redownload"))
             path.unlink()
             self._fetch(f, path.parent)
             return
@@ -150,12 +151,12 @@ class Downloader:
             if size and fh.seek(0, 2) != size:
                 fh.truncate(size)
         bads = bad_chunks(path, checksum)
-        self.rep.log(f"  ↻ réparation de {len(bads)} morceau(x) sur {len(checksum.chunks)}")
+        self.rep.log("  ↻ " + tr("log.repair", bad=len(bads), total=len(checksum.chunks)))
         for c in bads:
             self.rep.check()
             r = self._open(f, c.start, c.end)
             if r.status_code != 206:
-                raise DownloadError("Le serveur ne permet pas la reprise partielle.")
+                raise DownloadError(tr("err.no_range"))
             with open(path, "r+b") as fh:
                 fh.seek(c.start)
                 for buf in r.iter_content(BLOCK):

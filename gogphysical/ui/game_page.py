@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (
 )
 
 from gogphysical.config import Settings
+from gogphysical.i18n import plural, tr
 from gogphysical.gog.api import LANG_TABLE, DownloadFile, GameDetails, GogApi, LibraryGame
 from gogphysical.pipeline import extract as extractor
 from gogphysical.pipeline.iss import COMPRESSIONS
-from gogphysical.pipeline.media import MEDIA, estimate_disks
-from gogphysical.pipeline.project import STEP_LABELS, STEPS, GameProject
+from gogphysical.pipeline.media import MEDIA, estimate_disks, media_label
+from gogphysical.pipeline.project import STEPS, GameProject
 from gogphysical.ui import theme
 from gogphysical.ui.widgets import Card, human_size, label
 from gogphysical.ui.workers import Task, run_task
@@ -48,7 +49,7 @@ class GamePage(QWidget):
         outer.setSpacing(14)
 
         head = QHBoxLayout()
-        b = QPushButton("←  Bibliothèque")
+        b = QPushButton("←  " + tr("nav.library"))
         b.setObjectName("Link")
         b.clicked.connect(self._back)
         head.addWidget(b)
@@ -77,24 +78,24 @@ class GamePage(QWidget):
         self.net = QNetworkAccessManager(self)
         self.net.finished.connect(self._on_cover)
         self._cover_urls: list[str] = []
-        opts.body.addWidget(label("Contenu", "H2"))
+        opts.body.addWidget(label(tr("game.content"), "H2"))
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignLeft)
         form.setVerticalSpacing(10)
         self.title_edit = QLineEdit()
-        self.title_edit.setPlaceholderText("Nom du jeu")
-        form.addRow("Titre", self.title_edit)
+        self.title_edit.setPlaceholderText(tr("game.title_placeholder"))
+        form.addRow(tr("game.title"), self.title_edit)
         self.lang = QComboBox()
         self.lang.currentIndexChanged.connect(self._refresh_files)
-        form.addRow("Langue", self.lang)
+        form.addRow(tr("game.language"), self.lang)
         opts.body.addLayout(form)
-        opts.body.addWidget(label("Installateurs", "Muted"))
+        opts.body.addWidget(label(tr("game.installers"), "Muted"))
         self.files = QListWidget()
         self.files.setObjectName("Checklist")
         self.files.setMinimumHeight(120)
         self.files.itemChanged.connect(lambda _: self._update_estimate())
         opts.body.addWidget(self.files, 1)
-        self.dlc_title = label("DLC", "Muted")
+        self.dlc_title = label(tr("game.dlc"), "Muted")
         opts.body.addWidget(self.dlc_title)
         self.dlcs = QListWidget()
         self.dlcs.setObjectName("Checklist")
@@ -102,25 +103,25 @@ class GamePage(QWidget):
         self.dlcs.itemChanged.connect(lambda _: self._update_estimate())
         opts.body.addWidget(self.dlcs, 1)
 
-        opts.body.addWidget(label("Disque", "H2"))
+        opts.body.addWidget(label(tr("game.disc"), "H2"))
         form2 = QFormLayout()
         form2.setVerticalSpacing(10)
         self.media = QComboBox()
         for m in MEDIA.values():
-            self.media.addItem(m.label, m.key)
+            self.media.addItem(media_label(m), m.key)
         self.media.setCurrentIndex(max(0, self.media.findData(settings.media)))
         self.media.currentIndexChanged.connect(self._update_estimate)
         for combo in (self.media,):
             combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(14)
-        form2.addRow("Format", self.media)
+        form2.addRow(tr("game.format"), self.media)
         self.compression = QComboBox()
-        for k, v in COMPRESSIONS.items():
-            self.compression.addItem(v, k)
+        for k in COMPRESSIONS:
+            self.compression.addItem(tr("compression." + k), k)
         self.compression.setCurrentIndex(max(0, self.compression.findData(settings.compression)))
         self.compression.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.compression.setMinimumContentsLength(14)
-        form2.addRow("Compression", self.compression)
+        form2.addRow(tr("game.compression"), self.compression)
         opts.body.addLayout(form2)
         self.estimate = label("", "Muted", wrap=True)
         opts.body.addWidget(self.estimate)
@@ -135,7 +136,7 @@ class GamePage(QWidget):
 
         # ---- colonne création ------------------------------------------------
         run = Card()
-        run.body.addWidget(label("Création des disques", "H2"))
+        run.body.addWidget(label(tr("game.build_title"), "H2"))
         steps_row = QGridLayout()
         steps_row.setHorizontalSpacing(14)
         self.step_labels = {}
@@ -153,27 +154,27 @@ class GamePage(QWidget):
         run.body.addWidget(self.bar)
 
         btns = QHBoxLayout()
-        self.btn_all = QPushButton("Télécharger et créer les ISO")
+        self.btn_all = QPushButton(tr("game.btn_all"))
         self.btn_all.setObjectName("Primary")
         self.btn_all.clicked.connect(lambda: self.start(download=True, repack=True))
         btns.addWidget(self.btn_all)
-        self.btn_dl = QPushButton("Télécharger")
+        self.btn_dl = QPushButton(tr("game.btn_download"))
         self.btn_dl.clicked.connect(lambda: self.start(download=True, repack=False))
         btns.addWidget(self.btn_dl)
-        self.btn_repack = QPushButton("Recréer les ISO")
-        self.btn_repack.setToolTip("Refaire le script, la compilation et les ISO (après changement de format par exemple)")
+        self.btn_repack = QPushButton(tr("game.btn_repack"))
+        self.btn_repack.setToolTip(tr("game.btn_repack_tip"))
         self.btn_repack.clicked.connect(lambda: self.start(download=False, repack=True))
         btns.addWidget(self.btn_repack)
         btns.addStretch(1)
         run.body.addLayout(btns)
         btns = QHBoxLayout()
         btns.addStretch(1)
-        self.btn_cancel = QPushButton("Annuler")
+        self.btn_cancel = QPushButton(tr("common.cancel"))
         self.btn_cancel.setObjectName("Danger")
         self.btn_cancel.clicked.connect(self.cancel)
         self.btn_cancel.hide()
         btns.addWidget(self.btn_cancel)
-        self.btn_open = QPushButton("Ouvrir le dossier")
+        self.btn_open = QPushButton(tr("game.btn_open"))
         self.btn_open.clicked.connect(self._open_folder)
         btns.addWidget(self.btn_open)
         run.body.addLayout(btns)
@@ -196,9 +197,9 @@ class GamePage(QWidget):
         self._load_cover(game.cover_urls)
         self.title_edit.setEnabled(False)
         self.lang.setEnabled(True)
-        self.btn_all.setText("Télécharger et créer les ISO")
+        self.btn_all.setText(tr("game.btn_all"))
         self.btn_dl.show()
-        self._set_busy(True, "Lecture des détails du jeu…")
+        self._set_busy(True, tr("game.loading_details"))
         run_task(self, lambda rep: self.api.game_details(game.id), self._on_details, self._on_error, self._tasks)
 
     def load_local(self, folder: str) -> None:
@@ -208,7 +209,7 @@ class GamePage(QWidget):
         try:
             self.project = GameProject.from_local(self.settings, self.local_dir)
         except FileNotFoundError as e:
-            QMessageBox.warning(self, "Import", str(e))
+            QMessageBox.warning(self, tr("game.import"), str(e))
             self.back.emit()
             return
         self._reset(self.project.state.title)
@@ -219,7 +220,7 @@ class GamePage(QWidget):
         self.dlc_title.hide()
         self.dlcs.hide()
         self.btn_dl.hide()
-        self.btn_all.setText("Créer les ISO")
+        self.btn_all.setText(tr("game.btn_create"))
         self.files.blockSignals(True)
         chosen = {n.lower() for n in self.project.state.setups}
         for exe in extractor.installers_in(self.local_dir):
@@ -229,7 +230,7 @@ class GamePage(QWidget):
                                 checked=not chosen or exe.name.lower() in chosen, locked=False, size=size)
         wanted = {n.lower() for n in self.project.state.patches}
         for patch in extractor.patches_in(self.local_dir):
-            self._add_file_item(f"Patch : {patch.name}   ({human_size(patch.stat().st_size)})", patch,
+            self._add_file_item(tr("game.patch_item", name=patch.name, size=human_size(patch.stat().st_size)), patch,
                                 checked=patch.name.lower() in wanted, locked=False, size=patch.stat().st_size, patch=True)
         self.files.blockSignals(False)
         self._update_estimate()
@@ -307,7 +308,7 @@ class GamePage(QWidget):
         self.project = GameProject.open(self.settings, details.title, details.id)
         langs = details.languages
         if not langs:
-            self.progress_label.setText("Aucun installateur Windows hors ligne pour ce jeu.")
+            self.progress_label.setText(tr("game.no_installer"))
             for b in (self.btn_all, self.btn_dl, self.btn_repack):
                 b.setEnabled(False)
             return
@@ -328,14 +329,14 @@ class GamePage(QWidget):
             it.setData(Qt.UserRole, d)
             self.dlcs.addItem(it)
         self.dlcs.blockSignals(False)
-        self.dlc_title.setText(f"DLC ({len(details.dlcs)})" if details.dlcs else "DLC : aucun")
+        self.dlc_title.setText(tr("game.dlc_count", n=len(details.dlcs)) if details.dlcs else tr("game.dlc_none"))
         self._refresh_files()
         self._sync_steps()
 
     def _on_error(self, msg: str) -> None:
         self._set_busy(False)
-        self.progress_label.setText("Erreur : " + msg)
-        QMessageBox.warning(self, "Erreur", msg)
+        self.progress_label.setText(tr("common.error_prefix", msg=msg))
+        QMessageBox.warning(self, tr("common.error"), msg)
 
     # ------------------------------------------------------------------ sélection
     def _language(self) -> Optional[str]:
@@ -347,13 +348,12 @@ class GamePage(QWidget):
             # Pièce obligatoire de l'installateur : toujours incluse.
             it.setFlags(it.flags() & ~Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked)
-            it.setToolTip("Fichier indispensable à l'installateur")
+            it.setToolTip(tr("game.required_tip"))
         else:
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if checked else Qt.Unchecked)
             if patch:
-                it.setToolTip("Patch de mise à jour d'une ancienne version : inutile pour une installation neuve,\n"
-                              "gravé dans un dossier « Patchs » s'il est coché.")
+                it.setToolTip(tr("game.patch_tip"))
         it.setData(Qt.UserRole, data)
         it.setData(Qt.UserRole + 1, size)
         it.setData(Qt.UserRole + 2, patch)
@@ -412,13 +412,14 @@ class GamePage(QWidget):
             self.estimate.setText("")
             return
         n = estimate_disks(total, media)
-        text = f"Jeu : {human_size(total)}, environ {n} disque{'s' if n > 1 else ''} {media.label}."
+        lines = [plural(n, "estimate.game", size=human_size(total), media=media_label(media))]
         if dlc_total:
             k = estimate_disks(dlc_total, media)
-            text += f"\nDLC : {human_size(dlc_total)}, environ {k} disque{'s' if k > 1 else ''} séparé{'s' if k > 1 else ''}."
+            lines.append(plural(k, "estimate.dlc", size=human_size(dlc_total)))
         elif self.local_dir:
-            text += "\nLes DLC éventuels sont détectés à l'extraction et gravés sur des disques séparés."
-        self.estimate.setText(text + "\nLe nombre exact dépend de la compression.")
+            lines.append(tr("estimate.local_dlc"))
+        lines.append(tr("estimate.note"))
+        self.estimate.setText("\n".join(lines))
 
     # ------------------------------------------------------------------ étapes
     def _reset_steps(self) -> None:
@@ -434,7 +435,7 @@ class GamePage(QWidget):
 
     def _set_step(self, step: str, state: str) -> None:
         lab = self.step_labels[step]
-        lab.setText(f"{ICONS[state]} {STEP_LABELS[step]}")
+        lab.setText(f"{ICONS[state]} {tr('step.' + step)}")
         lab.setStyleSheet(f"color: {COLORS[state]}; font-weight: 600;")
 
     # ------------------------------------------------------------------ exécution
@@ -454,10 +455,10 @@ class GamePage(QWidget):
             download = False
         files = self.selected_files() if download else []
         if download and not files:
-            QMessageBox.information(self, "Téléchargement", "Aucun installateur sélectionné.")
+            QMessageBox.information(self, tr("game.btn_download"), tr("game.nothing_selected"))
             return
         if not download and not self.project.is_done("download"):
-            QMessageBox.information(self, "ISO", "Téléchargez d'abord le jeu.")
+            QMessageBox.information(self, "ISO", tr("game.download_first"))
             return
         if not download and not self._apply_selection():
             return
@@ -509,7 +510,7 @@ class GamePage(QWidget):
         self.task.succeeded.connect(self._on_done)
         self.task.failed.connect(self._on_failed)
         self.task.cancelled.connect(self._on_cancelled)
-        self._set_busy(True, "En cours…")
+        self._set_busy(True, tr("game.running"))
         self.task.start()
 
     def _apply_selection(self) -> bool:
@@ -518,7 +519,7 @@ class GamePage(QWidget):
         if self.local_dir:
             setups = [it.data(Qt.UserRole).name for it in self._checked_items(patch=False)]
             if not setups:
-                QMessageBox.information(self, "ISO", "Cochez au moins un installateur.")
+                QMessageBox.information(self, "ISO", tr("game.check_one"))
                 return False
             proj.select(setups, [it.data(Qt.UserRole).name for it in self._checked_items(patch=True)])
             return True
@@ -528,9 +529,8 @@ class GamePage(QWidget):
         missing = [f.description for f in wanted if not known.get(f.manual_url) or not (proj.downloads / known[f.manual_url]).exists()]
         if missing:
             QMessageBox.information(
-                self, "Fichiers manquants",
-                "Ces fichiers cochés ne sont pas encore téléchargés :\n\n- " + "\n- ".join(missing[:10])
-                + "\n\nUtilisez « Télécharger et créer les ISO ».",
+                self, tr("game.missing_title"),
+                tr("game.missing_text", files="\n- ".join(missing[:10]), button=tr("game.btn_all")),
             )
             return False
         names = [known[f.manual_url] for f in wanted]
@@ -543,7 +543,7 @@ class GamePage(QWidget):
     def cancel(self) -> None:
         if self.task and self.task.isRunning():
             self.task.cancel()
-            self.progress_label.setText("Annulation…")
+            self.progress_label.setText(tr("game.cancelling"))
 
     def _append_log(self, text: str) -> None:
         self.log.appendPlainText(text)
@@ -563,26 +563,26 @@ class GamePage(QWidget):
         self.bar.setValue(1000)
         if images:
             too_big = [i for i in images if not i.fits]
-            msg = f"{len(images)} image(s) ISO créée(s) dans {images[0].path.parent}"
-            self.progress_label.setText("Terminé — " + msg)
+            msg = plural(len(images), "game.isos_done", folder=images[0].path.parent)
+            self.progress_label.setText(tr("game.finished", msg=msg))
             self._append_log("\n✓ " + msg)
             if too_big:
-                QMessageBox.warning(self, "Capacité", "Certaines images dépassent la capacité du disque choisi : essayez un format plus grand.")
+                QMessageBox.warning(self, tr("game.capacity_title"), tr("game.capacity_text"))
         else:
-            self.progress_label.setText("Téléchargement terminé et vérifié.")
+            self.progress_label.setText(tr("game.download_done"))
         self._sync_steps()
 
     def _on_failed(self, msg: str) -> None:
         self._set_busy(False)
         self.bar.setRange(0, 1000)
-        self.progress_label.setText("Échec : " + msg)
-        QMessageBox.warning(self, "Échec", msg)
+        self.progress_label.setText(tr("game.failed_prefix", msg=msg))
+        QMessageBox.warning(self, tr("game.failed"), msg)
 
     def _on_cancelled(self) -> None:
         self._set_busy(False)
         self.bar.setRange(0, 1000)
         self.bar.setValue(0)
-        self.progress_label.setText("Annulé. Le téléchargement reprendra là où il s'est arrêté.")
+        self.progress_label.setText(tr("game.cancelled"))
         self._sync_steps()
 
     def _set_busy(self, busy: bool, text: str = "") -> None:
@@ -611,7 +611,7 @@ class GamePage(QWidget):
 
     def _back(self) -> None:
         if self.task and self.task.isRunning():
-            if QMessageBox.question(self, "Tâche en cours", "Une tâche est en cours. L'annuler ?") != QMessageBox.Yes:
+            if QMessageBox.question(self, tr("game.busy_title"), tr("game.busy_text")) != QMessageBox.Yes:
                 return
             self.task.cancel()
             self.task.wait(5000)
