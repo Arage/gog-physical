@@ -8,8 +8,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QIcon, QPainter, QPen
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QWidget
+
+from gogphysical.assets import asset
 
 from gogphysical.ui import theme
 from gogphysical.ui.widgets import label
@@ -80,8 +82,12 @@ class TitleBar(QWidget):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedHeight(36)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 0, 0, 0)
+        lay.setContentsMargins(12, 0, 0, 0)
         lay.setSpacing(6)
+        icon = QLabel()
+        icon.setPixmap(QIcon(asset("icon.png")).pixmap(QSize(20, 20)))
+        lay.addWidget(icon)
+        lay.addSpacing(6)
         logo = label("GOG", "TitleLogoAccent")
         lay.addWidget(logo)
         lay.addSpacing(5)

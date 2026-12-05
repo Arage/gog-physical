@@ -4,13 +4,14 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QStackedWidget,
     QVBoxLayout, QWidget,
 )
 
 from gogphysical import APP_NAME, __version__
+from gogphysical.assets import asset
 from gogphysical.config import Settings
 from gogphysical.gog.api import GogApi
 from gogphysical.gog.auth import GogSession
@@ -144,8 +145,16 @@ class MainWindow(QMainWindow):
 def main() -> int:
     if hasattr(Qt, "HighDpiScaleFactorRoundingPolicy"):
         QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    if sys.platform == "win32":
+        # Identifiant propre : la barre des tâches affiche notre icône et non celle de Python.
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GOGPhysical.App")
+        except Exception:
+            pass
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setWindowIcon(QIcon(asset("icon.ico" if sys.platform == "win32" else "icon.png")))
     app.setStyle("Fusion")
     app.setStyleSheet(theme.QSS)
     win = MainWindow()

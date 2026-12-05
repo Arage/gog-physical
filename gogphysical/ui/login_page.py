@@ -6,12 +6,13 @@ navigateur et l'utilisateur colle l'adresse finale.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
+from gogphysical.assets import asset
 from gogphysical.gog.auth import GogSession, extract_code, is_success_url, login_url
 from gogphysical.ui.widgets import Card, center, label
 from gogphysical.ui.workers import run_task
@@ -62,6 +63,11 @@ class LoginPage(QWidget):
 
         card = Card(margins=32, spacing=14)
         card.setFixedWidth(520)
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(QIcon(asset("logo_transparent.png")).pixmap(QSize(220, 176)))
+        card.body.addWidget(logo)
+        card.body.addSpacing(4)
         card.body.addWidget(label("Connexion à GOG", "H1"))
         card.body.addWidget(label(
             "Connectez-vous avec votre compte GOG pour afficher votre bibliothèque. "

@@ -1,3 +1,5 @@
+<p align="center"><img src="gogphysical/assets/logo.png" alt="GOG Physical" width="220"></p>
+
 # GOG Physical
 
 Application de bureau (Python + PySide6, thème flat sombre) qui transforme les

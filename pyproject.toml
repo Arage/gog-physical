@@ -27,5 +27,8 @@ gog-physical = "gogphysical.ui.app:main"
 [tool.setuptools.packages.find]
 include = ["gogphysical*"]
 
+[tool.setuptools.package-data]
+gogphysical = ["assets/*.png", "assets/*.ico"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
