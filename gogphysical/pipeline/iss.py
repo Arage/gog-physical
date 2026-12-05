@@ -84,6 +84,14 @@ def esc_const(value: str) -> str:
     return value.replace("{", "{{")
 
 
+def esc_const_path(dest: str) -> str:
+    """Destination Inno : on garde la constante de tête, on échappe le reste."""
+    if dest.startswith("{") and "}" in dest:
+        head, _, tail = dest.partition("}")
+        return head + "}" + esc_const(tail)
+    return esc_const(dest)
+
+
 def safe_dirname(title: str) -> str:
     bad = '<>:"/\\|?*'
     title = title.replace(": ", " - ").replace(":", "-")
@@ -126,7 +134,7 @@ def build_iss(game: ExtractedGame, opts: IssOptions) -> str:
     w(f"OutputBaseFilename={OUTPUT_BASENAME}")
     if game.icon:
         w(f"SetupIconFile={m(game.icon)}")
-        w(f"UninstallDisplayIcon={{app}}\\{game.icon.relative_to(game.app_dir).as_posix().replace('/', chr(92))}")
+        w(f"UninstallDisplayIcon={game.icon_inno}")
     elif primary:
         w(f"UninstallDisplayIcon={{app}}\\{primary.path}")
     w(f"Compression={opts.compression}")
@@ -156,12 +164,10 @@ def build_iss(game: ExtractedGame, opts: IssOptions) -> str:
     w("")
 
     w("[Files]")
-    for folder, const in game.roots.items():
-        src = m(game.root / folder) + "\\*"
-        w(
-            f"Source: {q(src)}; DestDir: {q(const)}; "
-            "Flags: ignoreversion recursesubdirs createallsubdirs"
-        )
+    for s in game.sources:
+        src = m(game.root / s.rel if s.rel else game.root).rstrip("\\/") + "\\*"
+        flags = "ignoreversion recursesubdirs createallsubdirs" if s.recursive else "ignoreversion"
+        w(f"Source: {q(src)}; DestDir: {q(esc_const_path(s.dest))}; Flags: {flags}")
     w("")
 
     w("[Icons]")

@@ -50,12 +50,22 @@ class Redist:
 
 
 @dataclass
+class Source:
+    """Un bloc de fichiers à embarquer : ``rel`` est relatif au dossier extrait
+    ("" = racine), ``dest`` la destination Inno, ``recursive`` inclut les sous-dossiers."""
+    rel: str
+    dest: str
+    recursive: bool = True
+
+
+@dataclass
 class ExtractedGame:
     root: Path
-    roots: dict[str, str] = field(default_factory=dict)   # dossier -> constante Inno
+    sources: list[Source] = field(default_factory=list)
     ignored_roots: list[str] = field(default_factory=list)
     tasks: list[PlayTask] = field(default_factory=list)
     icon: Optional[Path] = None
+    icon_inno: str = ""     # chemin de l'icône une fois installée, ex. {app}\goggame-1.ico
     redists: list[Redist] = field(default_factory=list)
     total_size: int = 0
     gog_id: Optional[str] = None
@@ -63,6 +73,15 @@ class ExtractedGame:
     @property
     def app_dir(self) -> Path:
         return self.root / "app"
+
+    @property
+    def roots(self) -> dict[str, str]:
+        """Compatibilité : dossiers de premier niveau -> destination."""
+        return {s.rel: s.dest for s in self.sources if s.rel}
+
+    def app_dirs(self) -> list[Path]:
+        """Dossiers dont le contenu est installé directement dans {app}."""
+        return [self.root / s.rel if s.rel else self.root for s in self.sources if s.dest == "{app}"]
 
     @property
     def primary(self) -> Optional[PlayTask]:
@@ -88,9 +107,9 @@ def _win(path: str) -> str:
     return path.replace("/", "\\").strip("\\")
 
 
-def _read_info_files(app: Path, base_id: Optional[int]) -> tuple[Optional[dict], Optional[str]]:
+def _read_info_files(dirs: list[Path], base_id: Optional[int]) -> tuple[Optional[dict], Optional[str]]:
     infos = []
-    for f in app.glob("goggame-*.info"):
+    for f in [f for d in dirs for f in d.glob("goggame-*.info")]:
         try:
             data = json.loads(f.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
@@ -126,17 +145,22 @@ def _tasks_from_info(info: dict) -> list[PlayTask]:
     return tasks
 
 
-def _guess_task(app: Path, title: str) -> list[PlayTask]:
+def _guess_task(game: "ExtractedGame", title: str) -> list[PlayTask]:
     """Sans fichier goggame-*.info : on prend le plus gros .exe hors redistribuables."""
     exclude = ("unins", "redist", "setup", "dxsetup", "vcredist", "crash", "launcher_install")
-    exes = [
-        p for p in app.rglob("*.exe")
-        if not any(x in p.name.lower() for x in exclude) and "__redist" not in str(p).lower()
-    ]
+    exes = []
+    for s in game.sources:
+        if s.dest != "{app}" and not s.dest.startswith("{app}\\"):
+            continue
+        base = game.root / s.rel if s.rel else game.root
+        prefix = Path(*s.dest.split("\\")[1:]) if s.dest != "{app}" else Path()
+        found = base.rglob("*.exe") if s.recursive else base.glob("*.exe")
+        for p in found:
+            if not any(x in p.name.lower() for x in exclude) and "__redist" not in str(p).lower():
+                exes.append((prefix / p.relative_to(base), p))
     if not exes:
         return []
-    exe = max(exes, key=lambda p: (len(p.relative_to(app).parts) <= 2, p.stat().st_size))
-    rel = exe.relative_to(app)
+    rel, _exe = max(exes, key=lambda e: (len(e[0].parts) <= 2, e[1].stat().st_size))
     return [PlayTask(name=title, path=str(rel).replace("/", "\\"), working_dir=str(rel.parent).replace("/", "\\").strip("."), primary=True)]
 
 
@@ -159,12 +183,13 @@ _REDIST_RULES = [
 ]
 
 
-def _find_redists(root: Path, roots: dict[str, str]) -> list[Redist]:
+def _find_redists(root: Path, sources: list[Source]) -> list[Redist]:
     found: list[Redist] = []
     seen = set()
-    for folder, const in roots.items():
-        base = root / folder
-        for p in base.rglob("*"):
+    for src in sources:
+        base = root / src.rel if src.rel else root
+        const = src.dest
+        for p in (base.rglob("*") if src.recursive else base.glob("*")):
             if not p.is_file() or p.suffix.lower() not in (".exe", ".msi"):
                 continue
             low = str(p.relative_to(base)).lower().replace("\\", "/")
@@ -184,27 +209,53 @@ def _find_redists(root: Path, roots: dict[str, str]) -> list[Redist]:
 
 
 def analyse(root: Path, title: str, base_id: Optional[int] = None) -> ExtractedGame:
+    """Inventorie le dossier extrait par innoextract.
+
+    - ``app/`` et les dossiers de constantes Inno connues (commonappdata…) vont vers
+      leur constante ;
+    - les installateurs GOG récents (format Galaxy) déposent les fichiers du jeu
+      directement à la racine de l'extraction : fichiers et dossiers de la racine
+      sont donc installés dans {app} ;
+    - ``tmp`` (fichiers temporaires de l'installateur d'origine) est ignoré.
+    """
     game = ExtractedGame(root=root)
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
         name = d.name.lower()
         if name in SKIPPED_ROOTS:
             game.ignored_roots.append(d.name)
         elif name in ROOT_CONSTANTS:
-            game.roots[d.name] = ROOT_CONSTANTS[name]
+            game.sources.append(Source(d.name, ROOT_CONSTANTS[name]))
         else:
-            game.ignored_roots.append(d.name)
-    if "app" not in {k.lower() for k in game.roots}:
-        raise ValueError("Le dossier extrait ne contient pas de dossier 'app' : installateur non reconnu.")
-    app = game.app_dir
-    info, gid = _read_info_files(app, base_id)
+            game.sources.append(Source(d.name, "{app}\\" + d.name))
+    if any(p.is_file() for p in root.iterdir()):
+        game.sources.append(Source("", "{app}", recursive=False))
+    if not game.sources:
+        raise ValueError("Le dossier extrait est vide : installateur non reconnu.")
+
+    app_dirs = game.app_dirs()
+    info, gid = _read_info_files(app_dirs, base_id)
     game.gog_id = gid or (str(base_id) if base_id else None)
     game.tasks = _tasks_from_info(info) if info else []
     if not game.tasks:
-        game.tasks = _guess_task(app, title)
-    for cand in ([app / f"goggame-{game.gog_id}.ico"] if game.gog_id else []) + sorted(app.glob("goggame-*.ico")) + sorted(app.glob("*.ico")):
+        game.tasks = _guess_task(game, title)
+    candidates: list[Path] = []
+    for d in app_dirs:
+        if game.gog_id:
+            candidates.append(d / f"goggame-{game.gog_id}.ico")
+        candidates += sorted(d.glob("goggame-*.ico"))
+    for d in app_dirs:
+        candidates += sorted(d.glob("*.ico"))
+    for cand in candidates:
         if cand.exists():
             game.icon = cand
+            game.icon_inno = "{app}\\" + cand.name
             break
-    game.redists = _find_redists(root, game.roots)
-    game.total_size = sum(_dir_size(root / d) for d in game.roots)
+    game.redists = _find_redists(root, game.sources)
+    total = 0
+    for s in game.sources:
+        if s.recursive:
+            total += _dir_size(root / s.rel)
+        else:
+            total += sum(p.stat().st_size for p in root.iterdir() if p.is_file())
+    game.total_size = total
     return game

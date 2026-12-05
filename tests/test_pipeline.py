@@ -93,6 +93,7 @@ def test_analyse_and_iss(tmp_path):
     root = make_extracted(tmp_path / "extracted")
     game = gameinfo.analyse(root, "Test {Game}", 1207658924)
     assert game.roots == {"app": "{app}", "commonappdata": "{commonappdata}"}
+    assert [x.rel for x in game.sources if not x.recursive] == []
     assert "tmp" in game.ignored_roots
     assert game.primary.path == "bin\\game.exe"
     assert len(game.tasks) == 2
@@ -139,3 +140,39 @@ def test_guess_title_version():
     assert guess_title("setup_the_witcher_3_wild_hunt_4.04_(12345).exe") == "The Witcher 3 Wild Hunt"
     assert guess_version("setup_the_witcher_3_wild_hunt_4.04_(12345).exe") == "4.04"
     assert guess_title("setup_test_game_1.2.3_(64bit)_(12345).exe") == "Test Game"
+
+
+def test_galaxy_layout_root_files(tmp_path):
+    """Installateurs GOG récents : les fichiers du jeu sont à la racine de l'extraction."""
+    root = tmp_path / "extracted"
+    (root / "app").mkdir(parents=True)
+    (root / "app" / "goggame-1453375253.ico").write_bytes(b"\0\0\1\0")
+    (root / "app" / "webcache.zip").write_bytes(b"PK")
+    (root / "commonappdata" / "GOG.com").mkdir(parents=True)
+    (root / "Content" / "Maps").mkdir(parents=True)
+    (root / "Content" / "Maps" / "farm.xnb").write_bytes(b"x" * 10)
+    (root / "__redist" / "DirectX").mkdir(parents=True)
+    (root / "__redist" / "DirectX" / "DXSETUP.exe").write_bytes(b"MZ")
+    (root / "Stardew Valley.exe").write_bytes(b"MZ" * 10)
+    (root / "SDL2.dll").write_bytes(b"MZ")
+    (root / "goggame-1453375253.info").write_text(json.dumps({
+        "gameId": "1453375253", "name": "Stardew Valley",
+        "playTasks": [{"category": "game", "isPrimary": True, "name": "Stardew Valley", "path": "Stardew Valley.exe", "type": "FileTask"}],
+    }))
+    game = gameinfo.analyse(root, "Stardew Valley", 1453375253)
+    dests = {(x.rel, x.dest, x.recursive) for x in game.sources}
+    assert ("", "{app}", False) in dests
+    assert ("Content", "{app}\\Content", True) in dests
+    assert ("__redist", "{app}\\__redist", True) in dests
+    assert ("app", "{app}", True) in dests
+    assert game.primary.path == "Stardew Valley.exe"
+    assert game.icon_inno == "{app}\\goggame-1453375253.ico"
+    assert [r.inno_path for r in game.redists] == ["{app}\\__redist\\DirectX\\DXSETUP.exe"]
+    assert game.total_size >= 10 + 20 + 2
+
+    opts = IssOptions(title="Stardew Valley", version="1.6", gog_id=1453375253,
+                      layout=slice_layout(MEDIA["dvd5"]), output_dir=tmp_path / "out",
+                      path_mapper=lambda p: "C:\\x" + str(p)[len(str(tmp_path)):].replace("/", "\\"))
+    text = build_iss(game, opts)
+    assert 'Source: "C:\\x\\extracted\\*"; DestDir: "{app}"; Flags: ignoreversion\r\n' in text
+    assert 'Source: "C:\\x\\extracted\\Content\\*"; DestDir: "{app}\\Content"; Flags: ignoreversion recursesubdirs createallsubdirs' in text
