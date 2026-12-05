@@ -23,6 +23,15 @@ def _placeholder() -> QPixmap:
     return pm
 
 
+def _icon(pm: QPixmap) -> QIcon:
+    """Même image en mode normal et sélectionné (sinon Qt la teinte à la sélection)."""
+    icon = QIcon()
+    icon.addPixmap(pm, QIcon.Normal)
+    icon.addPixmap(pm, QIcon.Selected)
+    icon.addPixmap(pm, QIcon.Active)
+    return icon
+
+
 class LibraryPage(QWidget):
     game_selected = Signal(object)        # LibraryGame
     local_import = Signal(str)            # dossier d'installateurs locaux
@@ -100,7 +109,7 @@ class LibraryPage(QWidget):
         self.btn_refresh.setEnabled(True)
         self.model.clear()
         self._items_by_url.clear()
-        ph = QIcon(_placeholder())
+        ph = _icon(_placeholder())
         win = 0
         for g in games:
             it = QStandardItem(ph, g.title)
@@ -124,7 +133,7 @@ class LibraryPage(QWidget):
         reply.deleteLater()
         pm = QPixmap()
         if reply.error() == QNetworkReply.NoError and pm.loadFromData(data):
-            icon = QIcon(pm.scaled(THUMB, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+            icon = _icon(pm.scaled(THUMB, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
             for it in self._items_by_url.get(url, []):
                 it.setIcon(icon)
 

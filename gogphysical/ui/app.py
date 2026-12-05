@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QStackedWidget,
     QVBoxLayout, QWidget,
@@ -156,6 +156,11 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(QIcon(asset("icon.ico" if sys.platform == "win32" else "icon.png")))
     app.setStyle("Fusion")
+    # Texte sélectionné en blanc (sinon Fusion le met en noir dans les listes)
+    pal = app.palette()
+    pal.setColor(QPalette.HighlightedText, QColor(theme.TEXT))
+    pal.setColor(QPalette.Highlight, QColor(theme.ACCENT_SOFT))
+    app.setPalette(pal)
     app.setStyleSheet(theme.QSS)
     win = MainWindow()
     win.show()

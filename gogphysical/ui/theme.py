@@ -47,6 +47,7 @@ QLabel#Muted {{ color: {MUTED}; }}
 QLabel#Badge {{
     background: {ACCENT_SOFT}; color: {TEXT}; border-radius: 10px; padding: 2px 10px; font-weight: 600;
 }}
+QLabel#Cover {{ background: {SURFACE_2}; border-radius: 8px; }}
 QFrame#Card {{
     background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 12px;
 }}
@@ -97,7 +98,7 @@ QListView#Library::item {{
     background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; margin: 6px; padding: 8px;
 }}
 QListView#Library::item:hover {{ border-color: {ACCENT}; }}
-QListView#Library::item:selected {{ background: {ACCENT_SOFT}; border-color: {ACCENT}; }}
+QListView#Library::item:selected {{ background: {ACCENT_SOFT}; border-color: {ACCENT}; color: {TEXT}; }}
 QListWidget#Checklist::item {{ padding: 6px 4px; border-bottom: 1px solid {BORDER}; }}
 
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}

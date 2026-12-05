@@ -4,10 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPainter, QPainterPath, QPixmap
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QComboBox, QFormLayout, QGridLayout, QLabel, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
@@ -20,6 +21,8 @@ from gogphysical.pipeline.project import STEP_LABELS, STEPS, GameProject
 from gogphysical.ui import theme
 from gogphysical.ui.widgets import Card, human_size, label
 from gogphysical.ui.workers import Task, run_task
+
+COVER_SIZE = QSize(364, 205)
 
 ICONS = {"todo": "○", "run": "◉", "done": "✓", "fail": "✗"}
 COLORS = {"todo": theme.MUTED, "run": theme.ACCENT, "done": theme.SUCCESS, "fail": theme.DANGER}
@@ -66,6 +69,14 @@ class GamePage(QWidget):
         # ---- colonne options -------------------------------------------------
         opts = Card()
         opts.setFixedWidth(400)
+        self.cover = QLabel()
+        self.cover.setObjectName("Cover")
+        self.cover.setAlignment(Qt.AlignCenter)
+        self.cover.setFixedSize(COVER_SIZE)
+        opts.body.addWidget(self.cover)
+        self.net = QNetworkAccessManager(self)
+        self.net.finished.connect(self._on_cover)
+        self._cover_urls: list[str] = []
         opts.body.addWidget(label("Contenu", "H2"))
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignLeft)
@@ -80,7 +91,7 @@ class GamePage(QWidget):
         opts.body.addWidget(label("Installateurs", "Muted"))
         self.files = QListWidget()
         self.files.setObjectName("Checklist")
-        self.files.setMinimumHeight(110)
+        self.files.setMinimumHeight(120)
         self.files.itemChanged.connect(lambda _: self._update_estimate())
         opts.body.addWidget(self.files, 1)
         self.dlc_title = label("DLC", "Muted")
@@ -113,7 +124,14 @@ class GamePage(QWidget):
         opts.body.addLayout(form2)
         self.estimate = label("", "Muted", wrap=True)
         opts.body.addWidget(self.estimate)
-        body.addWidget(opts)
+        # Colonne défilante : l'image + les options ne tiennent pas toujours en hauteur.
+        opts_scroll = QScrollArea()
+        opts_scroll.setWidgetResizable(True)
+        opts_scroll.setFrameShape(QScrollArea.NoFrame)
+        opts_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        opts_scroll.setFixedWidth(400 + 12)
+        opts_scroll.setWidget(opts)
+        body.addWidget(opts_scroll)
 
         # ---- colonne création ------------------------------------------------
         run = Card()
@@ -175,6 +193,7 @@ class GamePage(QWidget):
         self._reset(game.title)
         self.game = game
         self.local_dir = None
+        self._load_cover(game.cover_urls)
         self.title_edit.setEnabled(False)
         self.lang.setEnabled(True)
         self.btn_all.setText("Télécharger et créer les ISO")
@@ -193,6 +212,7 @@ class GamePage(QWidget):
             self.back.emit()
             return
         self._reset(self.project.state.title)
+        self._load_cover([])
         self.title_edit.setEnabled(True)
         self.title_edit.setText(self.project.state.title)
         self.lang.setEnabled(False)
@@ -214,6 +234,51 @@ class GamePage(QWidget):
         self.files.blockSignals(False)
         self._update_estimate()
         self._sync_steps()
+
+    # ------------------------------------------------------------------ image
+    def _load_cover(self, urls: list[str]) -> None:
+        self._cover_urls = list(urls)
+        self.cover.clear()
+        self.cover.setVisible(bool(urls))
+        self._next_cover()
+
+    def _next_cover(self) -> None:
+        if self._cover_urls:
+            self.net.get(QNetworkRequest(QUrl(self._cover_urls[0])))
+        else:
+            self.cover.setVisible(bool(self.cover.pixmap() and not self.cover.pixmap().isNull()))
+
+    def _on_cover(self, reply: QNetworkReply) -> None:
+        url = reply.request().url().toString()
+        data = reply.readAll()
+        ok = reply.error() == QNetworkReply.NoError
+        reply.deleteLater()
+        if not self._cover_urls or url != self._cover_urls[0]:
+            return  # réponse d'un jeu précédent
+        self._cover_urls.pop(0)
+        pm = QPixmap()
+        if ok and pm.loadFromData(data):
+            self._cover_urls.clear()
+            self.cover.setPixmap(self._rounded(pm))
+            self.cover.show()
+        else:
+            self._next_cover()
+
+    def _rounded(self, pm: QPixmap) -> QPixmap:
+        dpr = self.devicePixelRatioF()
+        size = COVER_SIZE * dpr
+        scaled = pm.scaled(size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        out = QPixmap(size)
+        out.fill(Qt.transparent)
+        p = QPainter(out)
+        p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(0, 0, size.width(), size.height(), 8 * dpr, 8 * dpr)
+        p.setClipPath(path)
+        p.drawPixmap((size.width() - scaled.width()) // 2, (size.height() - scaled.height()) // 2, scaled)
+        p.end()
+        out.setDevicePixelRatio(dpr)
+        return out
 
     def _reset(self, title: str) -> None:
         self.title.setText(title)

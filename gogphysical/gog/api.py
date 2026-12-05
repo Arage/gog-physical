@@ -50,6 +50,14 @@ class LibraryGame:
             url = "https:" + url
         return url + "_196.jpg"
 
+    @property
+    def cover_urls(self) -> list[str]:
+        """Image du jeu en grand (2x), puis la miniature en secours."""
+        if not self.image_url:
+            return []
+        url = "https:" + self.image_url if self.image_url.startswith("//") else self.image_url
+        return [url + "_392.jpg", url + "_196.jpg"]
+
 
 @dataclass
 class DownloadFile:
