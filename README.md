@@ -1,130 +1,133 @@
 <p align="center"><img src="gogphysical/assets/logo.png" alt="GOG Physical" width="220"></p>
 
+<p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
+
 # GOG Physical
 
-Application de bureau (Python + PySide6, thème flat sombre) qui transforme les
-**installateurs hors ligne** de votre bibliothèque GOG en **images ISO DVD ou Blu-ray**.
-Pour les gros jeux, l'installation démarre depuis le disque 1 et demande les
-disques suivants au fur et à mesure : rien à copier ni à assembler à la main.
+A desktop application (Python + PySide6, flat dark or light theme) that turns the
+**offline installers** from your GOG library into **DVD or Blu-ray ISO images**.
+For large games, installation starts from disc 1 and asks for the next discs as
+it goes: nothing to copy or assemble by hand.
 
-## Fonctionnement
+## How it works
 
-1. **Connexion GOG** : page officielle de GOG (vue web intégrée ou navigateur).
-   L'application ne voit jamais votre mot de passe : elle reçoit un jeton OAuth,
-   stocké dans `%APPDATA%\GOGPhysical\token.json`.
-2. **Bibliothèque** : liste de vos jeux avec jaquettes et recherche.
-3. **Téléchargement** : `setup_*.exe` + tous les `.bin` de la langue choisie, les
-   DLC cochés et, si on les coche, les patchs (`patch_*.exe`, décochés par défaut). Reprise automatique et vérification MD5 avec les sommes publiées par
-   GOG ; si un fichier est abîmé, seuls les morceaux fautifs sont retéléchargés.
-4. **Extraction** avec `innoextract --gog` (jeu de base puis DLC dans le même dossier).
-5. **Nouveau script Inno Setup** (`build/setup.iss`) : fichiers du jeu, raccourcis lus
-   dans `goggame-*.info`, icône, composants DirectX / Visual C++ détectés, et surtout
-   le **découpage multi-disque** (`DiskSpanning`, `SlicesPerDisk`, `DiskSliceSize`)
-   calculé pour le format choisi.
-6. **Compilation** avec `ISCC.exe` : `setup.exe` + `setup-1a.bin`, `setup-1b.bin`, `setup-2a.bin`…
-7. **Une ISO par disque** (ISO 9660 + Joliet + UDF) : le disque 1 contient
-   `setup.exe`, `autorun.inf` et ses tranches, les suivants leurs tranches.
+1. **GOG sign-in**: GOG's official page (built-in web view or your browser).
+   The application never sees your password: it receives an OAuth token,
+   stored in `%APPDATA%\GOGPhysical\token.json`.
+2. **Library**: your games, with cover art and search.
+3. **Download**: `setup_*.exe` + every `.bin` for the chosen language, the
+   selected DLC and, if you tick them, the patches (`patch_*.exe`, unticked by
+   default). Downloads resume automatically and are verified against the MD5
+   checksums published by GOG; if a file is damaged, only the bad chunks are
+   downloaded again.
+4. **Extraction** with `innoextract --gog` (base game, then DLC, into the same folder).
+5. **New Inno Setup script** (`build/setup.iss`): game files, shortcuts read from
+   `goggame-*.info`, icon, detected DirectX / Visual C++ redistributables and, above
+   all, **multi-disc spanning** (`DiskSpanning`, `SlicesPerDisk`, `DiskSliceSize`)
+   computed for the chosen format.
+6. **Compilation** with `ISCC.exe`: `setup.exe` + `setup-1a.bin`, `setup-1b.bin`, `setup-2a.bin`…
+7. **One ISO per disc** (ISO 9660 + Joliet + UDF): disc 1 holds `setup.exe`,
+   `autorun.inf` and its slices, the following discs hold their own slices.
 
-### DLC et patchs
+### DLC and patches
 
-- Chaque installateur est extrait à part ; le fichier `goggame-*.info` (champ
-  `rootGameId`) indique s'il s'agit du jeu de base ou d'un DLC.
-- Les DLC ont **leur propre installateur et leurs propres disques**
-  (`<Jeu> - DLC - Disque N sur M.iso`). Chaque DLC y est un composant que l'on peut
-  cocher. L'installateur retrouve le dossier du jeu de base via sa clé de
-  désinstallation (même AppId) et prévient si le jeu n'est pas installé.
-- Les patchs cochés sont gravés dans un dossier `Patchs\` du dernier disque du jeu
-  s'il reste de la place, sinon sur une ISO à part (`<Jeu> - Patchs.iso`). Ils ne
-  servent qu'à mettre à jour une installation plus ancienne.
+- Each installer is extracted separately; the `goggame-*.info` file (`rootGameId`
+  field) tells whether it is the base game or a DLC.
+- DLC get **their own installer and their own discs**
+  (`<Game> - DLC - Disque N sur M.iso`). Each DLC is a component that can be
+  ticked. The installer finds the base game's folder through its uninstall key
+  (same AppId) and warns if the game is not installed.
+- Selected patches are written to a `Patchs\` folder on the game's last disc if
+  there is room left, otherwise to a separate ISO (`<Game> - Patchs.iso`). They are
+  only needed to update an older installation.
 
-| Format | Tranches par disque | Taille d'une tranche |
+| Format | Slices per disc | Slice size |
 |---|---|---|
-| CD 700 Mo | 1 | 725 Mo |
-| DVD-5 (4,7 Go) | 3 | 1,56 Go |
-| DVD-9 (8,5 Go) | 5 | 1,71 Go |
-| BD-25 | 12 | 2,08 Go |
-| BD-50 | 24 | 2,08 Go |
-| BDXL 100 Go | 26 | 3,85 Go (Inno Setup ≥ 6.5.2) |
+| CD 700 MB | 1 | 725 MB |
+| DVD-5 (4.7 GB) | 3 | 1.56 GB |
+| DVD-9 (8.5 GB) | 5 | 1.71 GB |
+| BD-25 | 12 | 2.08 GB |
+| BD-50 | 24 | 2.08 GB |
+| BDXL 100 GB | 26 | 3.85 GB (Inno Setup ≥ 6.5.2) |
 
-## Prérequis
+## Requirements
 
 - **Python 3.10+**
-- **innoextract** ≥ 1.9 : <https://constexpr.org/innoextract/>. Mettez `innoextract.exe`
-  dans le PATH, dans un dossier `tools/` à la racine du projet, ou indiquez son
-  chemin dans *Paramètres*. Si un installateur GOG très récent est refusé
-  (« not a supported Inno Setup installer »), utilisez une version compilée depuis
-  la branche `master` du dépôt innoextract.
-- **Inno Setup 6** (fournit `ISCC.exe`) : <https://jrsoftware.org/isdl.php>.
-  C'est un outil Windows : sous Linux / macOS il faut Wine + Inno Setup installé
-  dans Wine. Le format BDXL demande Inno Setup 6.5.2 ou plus récent.
-- De l'espace disque : comptez environ **3 fois la taille du jeu** (installateurs +
-  extraction + nouvel installateur) plus les ISO. Décochez « Conserver les fichiers
-  intermédiaires » pour faire le ménage automatiquement à la fin.
+- **innoextract** ≥ 1.9: <https://constexpr.org/innoextract/>. Put `innoextract.exe`
+  in the PATH, in a `tools/` folder at the project root, or set its path in
+  *Settings*. If a very recent GOG installer is rejected
+  ("not a supported Inno Setup installer"), use a build from the `master` branch
+  of the innoextract repository.
+- **Inno Setup 6** (provides `ISCC.exe`): <https://jrsoftware.org/isdl.php>.
+  It is a Windows tool: on Linux / macOS you need Wine + Inno Setup installed
+  inside Wine. The BDXL format requires Inno Setup 6.5.2 or newer.
+- Disk space: plan for about **3 times the size of the game** (installers +
+  extraction + new installer) plus the ISOs. Untick "Keep intermediate files" to
+  clean up automatically at the end.
 
-## Installation et lancement (Windows)
+## Installation and launch (Windows)
 
 ```powershell
 cd gog-physical
 py -m venv .venv
 .venv\Scripts\activate
 pip install -e .
-gog-physical          # interface graphique
-# ou : python -m gogphysical
+gog-physical          # graphical interface
+# or: python -m gogphysical
 ```
 
-## Ligne de commande (optionnelle)
+## Command line (optional)
 
 ```powershell
-gog-physical-cli login                    # connexion (copier-coller de l'adresse finale)
-gog-physical-cli library                  # liste des jeux avec leur identifiant
-gog-physical-cli build 1207664643 --lang fr --dlc --media dvd5   # --patches pour les patchs
-gog-physical-cli repack D:\GOG\witcher3 --media bd25   # installateurs déjà téléchargés
+gog-physical-cli login                    # sign in (paste the final address)
+gog-physical-cli library                  # list games with their ID
+gog-physical-cli build 1207664643 --lang fr --dlc --media dvd5   # --patches for patches
+gog-physical-cli repack D:\GOG\witcher3 --media bd25   # installers already downloaded
 ```
 
-L'interface permet aussi d'**importer un dossier d'installateurs** déjà présents sur
-le disque (bouton « Importer des installateurs… »).
+The interface can also **import a folder of installers** already on disk
+("Import installers…" button).
 
-## Dossier de travail
+## Working folder
 
-Par défaut `~\GOGPhysical\<jeu>_<id>\` :
+By default `~\GOGPhysical\<game>_<id>\`:
 
 ```
-installers\   setup_*.exe, *.bin (+ .md5 de vérification)
-extracted\    sortie d'innoextract (app\, commonappdata\…)
-build\        setup.iss et output\ (setup.exe + tranches)
-iso\          <Jeu> - Disque N sur M.iso
-project.json  étapes terminées, format choisi
+installers\   setup_*.exe, *.bin (+ .md5 for verification)
+extracted\    innoextract output (app\, commonappdata\…)
+build\        setup.iss and output\ (setup.exe + slices)
+iso\          <Game> - Disque N sur M.iso
+project.json  completed steps, chosen format
 ```
 
-## Limites connues
+## Known limitations
 
-- Le script Inno est reconstruit à partir des fichiers extraits : le code Pascal des
-  installateurs GOG d'origine (clés de registre spécifiques, scripts Galaxy) n'est
-  pas récupérable. Les jeux GOG fonctionnent en général sans, mais les rares jeux qui
-  lisent une clé de registre GOG peuvent demander un ajustement du `.iss`
-  (section `[Registry]`).
-- Les arguments silencieux des composants (DirectX, Visual C++…) sont déduits du nom
-  du fichier ; l'option peut être décochée à l'installation.
-- Seuls les installateurs Windows sont gérés (Inno Setup).
+- The Inno script is rebuilt from the extracted files: the Pascal code of the
+  original GOG installers (specific registry keys, Galaxy scripts) cannot be
+  recovered. GOG games generally work without it, but the rare games that read a
+  GOG registry key may need an adjustment to the `.iss` (`[Registry]` section).
+- Silent arguments for redistributables (DirectX, Visual C++…) are inferred from
+  the file name; the option can be unticked during installation.
+- Only Windows installers (Inno Setup) are supported.
 
-## Thème
+## Theme
 
-*Paramètres → Thème* : sombre (par défaut), clair, ou automatique (suit le thème de
-Windows). Les palettes sont définies dans `gogphysical/ui/theme.py` (`PALETTES`).
+*Settings → Theme*: dark (default), light, or automatic (follows the Windows
+theme). The palettes are defined in `gogphysical/ui/theme.py` (`PALETTES`).
 
-## Langues
+## Languages
 
-L'interface est disponible en français et en anglais ; la langue se choisit dans
-*Paramètres* (« Automatique » suit la langue du système). Les textes sont dans
-`gogphysical/i18n/locales/` : un fichier JSON par langue (`fr.json`, `en.json`),
-avec des clés à plat (`"library.title"`) et des champs `{nom}` remplis par le code.
+The interface is available in English and French; the language is chosen in
+*Settings* ("Automatic" follows the system language). The strings live in
+`gogphysical/i18n/locales/`: one JSON file per language (`fr.json`, `en.json`),
+with flat keys (`"library.title"`) and `{name}` fields filled in by the code.
 
-Pour ajouter une langue : copier `en.json` en `<code>.json` (ex. `de.json`), traduire
-les valeurs et renseigner `_meta.name` (« Deutsch »). Elle apparaît alors dans les
-paramètres. Un dossier `locales` placé dans `%APPDATA%\GOGPhysical\` est aussi lu
-(et prioritaire) pour tester une traduction sans toucher au programme. Une clé absente
-est cherchée en anglais puis en français. Le test `tests/test_i18n.py` vérifie que
-les fichiers ont les mêmes clés et les mêmes champs.
+To add a language: copy `en.json` to `<code>.json` (e.g. `de.json`), translate the
+values and set `_meta.name` ("Deutsch"). It then shows up in the settings. A
+`locales` folder placed in `%APPDATA%\GOGPhysical\` is also read (and takes
+precedence), to test a translation without touching the program. A missing key is
+looked up in English, then in French. The `tests/test_i18n.py` test checks that the
+files have the same keys and the same fields.
 
 ## Tests
 
@@ -137,15 +140,15 @@ pytest
 
 ```
 gogphysical/
-  gog/        auth.py (OAuth), api.py (bibliothèque, détails, downlinks),
-              downloader.py (reprise + MD5), checksum.py (XML GOG)
-  pipeline/   extract.py (innoextract), gameinfo.py (analyse), iss.py (script),
-              media.py (formats et découpage), compiler.py (ISCC), iso.py (pycdlib),
-              project.py (enchaînement des étapes)
-  i18n/       tr() et locales/*.json (une langue par fichier)
+  gog/        auth.py (OAuth), api.py (library, details, downlinks),
+              downloader.py (resume + MD5), checksum.py (GOG XML)
+  pipeline/   extract.py (innoextract), gameinfo.py (analysis), iss.py (script),
+              media.py (formats and spanning), compiler.py (ISCC), iso.py (pycdlib),
+              project.py (step orchestration)
+  i18n/       tr() and locales/*.json (one language per file)
   ui/         app.py, login_page.py, library_page.py, game_page.py, settings_page.py, theme.py
   cli.py
 ```
 
-La logique de connexion, de manifeste et de vérification s'inspire de
-[gogrepoc](https://github.com/Kalanyr/gogrepoc), sans l'appeler.
+The sign-in, manifest and verification logic is inspired by
+[gogrepoc](https://github.com/Kalanyr/gogrepoc), without calling it.
