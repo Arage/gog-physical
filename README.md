@@ -152,3 +152,7 @@ gogphysical/
 
 The sign-in, manifest and verification logic is inspired by
 [gogrepoc](https://github.com/Kalanyr/gogrepoc), without calling it.
+
+## License
+
+[MIT](LICENSE) © 2026 Arage.

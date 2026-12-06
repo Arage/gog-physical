@@ -151,3 +151,7 @@ gogphysical/
 
 La logique de connexion, de manifeste et de vérification s'inspire de
 [gogrepoc](https://github.com/Kalanyr/gogrepoc), sans l'appeler.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Arage.

@@ -9,6 +9,7 @@ description = "Transforme les installateurs hors ligne GOG en images ISO DVD / B
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+classifiers = ["License :: OSI Approved :: MIT License"]
 dependencies = [
     "PySide6>=6.6",
     "requests>=2.31",
